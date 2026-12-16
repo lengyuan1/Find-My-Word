@@ -35,8 +35,19 @@ public class MainActivity extends Activity {
         setContentView(vue);
         cacherClavier();
         String impose = getIntent() != null ? getIntent().getStringExtra("mot") : null;
-        if (impose != null) {
+        if (etat != null) {
+            // Manche interrompue (rotation, activite recreee) : on la reprend.
+            vue.restaurer(etat);
+        } else if (impose != null) {
             vue.motImpose(impose);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle sortie) {
+        super.onSaveInstanceState(sortie);
+        if (vue != null) {
+            vue.sauver(sortie);
         }
     }
 
@@ -74,14 +85,15 @@ public class MainActivity extends Activity {
             vue.effacerLettre();
             return true;
         }
-        int caractere = evenement.getUnicodeChar();
-        if (caractere >= 'a' && caractere <= 'z') {
-            vue.ajouterLettre((char) (caractere - 32));
-            return true;
-        }
-        if (caractere >= 'A' && caractere <= 'Z') {
-            vue.ajouterLettre((char) caractere);
-            return true;
+        // getUnicodeChar(metaState) pour les claviers physiques avec accents et
+        // pour les dispositions non QWERTY.
+        int caractere = evenement.getUnicodeChar(evenement.getMetaState());
+        if (caractere > 0) {
+            String lettre = Partie.normaliser(String.valueOf((char) caractere));
+            if (lettre.length() == 1) {
+                vue.ajouterLettre(lettre.charAt(0));
+                return true;
+            }
         }
         return super.onKeyDown(touche, evenement);
     }

@@ -50,7 +50,11 @@ public final class Banque {
         } catch (IOException e) {
             b.reponses.clear();
         }
-        CACHE.put(langue.code, b);
+        // On ne memorise qu'une banque utilisable : sinon une lecture ratee une
+        // seule fois condamnerait la langue jusqu'au redemarrage du processus.
+        if (b.prete()) {
+            CACHE.put(langue.code, b);
+        }
         return b;
     }
 

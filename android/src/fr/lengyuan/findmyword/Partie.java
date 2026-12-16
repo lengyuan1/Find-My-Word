@@ -55,8 +55,43 @@ public final class Partie {
 
     public void demarrer(Banque banque) {
         vider();
-        secret = banque.reponse();
-        finie = secret.isEmpty();
+        String tire = banque.reponse();
+        secret = tire == null ? "" : tire.toLowerCase(Locale.ROOT);
+        // Un secret invalide ne doit pas laisser une manche impossible a gagner.
+        finie = secret.length() != LONGUEUR;
+    }
+
+    /**
+     * Reprend une manche interrompue (rotation, application tuee en arriere-plan)
+     * en rejouant les essais deja valides.
+     */
+    public void reprendre(String motSecret, String[] essais, long ecoule) {
+        vider();
+        secret = motSecret == null ? "" : motSecret.toLowerCase(Locale.ROOT);
+        if (secret.length() != LONGUEUR) {
+            finie = true;
+            return;
+        }
+        if (essais != null) {
+            for (String essai : essais) {
+                String mot = normaliser(essai).toLowerCase(Locale.ROOT);
+                if (mot.length() != LONGUEUR) {
+                    continue;
+                }
+                saisie.setLength(0);
+                saisie.append(mot);
+                valider();
+                if (finie) {
+                    break;
+                }
+            }
+        }
+        // Le chronometre repart de la duree deja jouee, pas de zero.
+        long ecouleSain = Math.max(0, ecoule);
+        debut = System.currentTimeMillis() - ecouleSain;
+        if (finie) {
+            dureeMs = ecouleSain;
+        }
     }
 
     public Refus ajouter(char c) {
@@ -127,6 +162,11 @@ public final class Partie {
     /** Grille de resultat d'un essai (algorithme Wordle, doublons compris). */
     public static Etat[] evaluer(String proposition, String secret) {
         Etat[] sortie = new Etat[LONGUEUR];
+        if (proposition == null || secret == null
+                || proposition.length() < LONGUEUR || secret.length() < LONGUEUR) {
+            java.util.Arrays.fill(sortie, Etat.ABSENT);
+            return sortie;
+        }
         boolean[] consomme = new boolean[LONGUEUR];
         for (int i = 0; i < LONGUEUR; i++) {
             char ci = proposition.charAt(i);

@@ -38,7 +38,7 @@ Write-Host '5/6 assemblage'
     -A (Join-Path $racine 'assets') `
     --java (Join-Path $build 'gen') `
     --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 21 --version-name '2.0.0' `
+    --version-code 22 --version-name '2.0.1' `
     (Join-Path $build 'res.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link a echoue' }
 

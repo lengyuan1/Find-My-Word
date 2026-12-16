@@ -9,7 +9,7 @@ Swing et une version console. Aucune bibliothèque externe : le jeu tient dans u
 
 ## Version Android (APK)
 
-Le même jeu en application native pour téléphone : un seul APK de **70 Ko**, sans aucune
+Le même jeu en application native pour téléphone : un seul APK de **570 Ko**, sans aucune
 dépendance, qui s'installe et se lance sans Java.
 
 | Partie en cours | Fin de partie |
@@ -22,12 +22,17 @@ dépendance, qui s'installe et se lance sans Java.
    acceptez, puis « Installer ». (C'est normal pour une application distribuée hors Play Store.)
 3. L'icône **Find My Word** apparaît dans le tiroir d'applications.
 
-**Cinq langues, cinq claviers.** Les pastilles en haut de l'écran changent de langue à tout moment :
-anglais (QWERTY), français (AZERTY), espagnol, allemand (QWERTZ) et italien. Le clavier et **tous**
-les textes suivent, et les statistiques sont comptées séparément par langue. L'anglais est la
-langue par défaut.
+**Cinq langues, cinq claviers.** Le rail en haut de l'écran change de langue à tout moment : un
+galet bleu glisse d'un segment à l'autre, et le clavier comme **tous** les textes suivent. Les
+statistiques sont comptées séparément par langue. L'anglais est la langue par défaut.
 
 ![Interface française, clavier AZERTY](docs/apercu-android-fr.png)
+
+La carte de fin ne propose plus qu'un bouton **Rejouer** en pleine largeur, le mot secret est
+révélé en gris quand la manche est perdue, et les barres de la répartition s'arrêtent au-dessus
+du bouton.
+
+![Manche perdue, mot révélé](docs/apercu-android-perdu.png)
 
 Android 7.0 (API 24) et plus récent, écran en portrait. Aucune permission demandée, aucune donnée
 envoyée sur le réseau : les statistiques restent dans l'application.
@@ -151,6 +156,7 @@ build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
 docs/apercu-jeu.png                     capture d'écran (partie en cours)
 docs/apercu-fin.png                     capture d'écran (fin de partie)
+docs/apercu-android-*.png               captures d'écran de la version Android
 android/                                version Android (projet complet, voir android/README.md)
 ```
 
@@ -172,9 +178,16 @@ zones tactiles au `Canvas`) et `MainActivity`.
 
 ## Historique
 
+- **v2.0.1** — corrections après essais sur téléphone réel. La police est embarquée (certains
+  téléphones remplaçaient le E majuscule par une forme illisible), le bouton « Copier » inutile
+  disparaît, le sélecteur de langue devient un rail unique avec un galet qui glisse, les barres de
+  la répartition s'arrêtent au-dessus du bouton, la carte de fin est modale et ne dépasse jamais
+  l'écran, la manche en cours survit à une rotation ou à un arrêt de l'application, et une douzaine
+  de cas limites sont verrouillés (mot secret invalide, saisie trop courte, libellés longs,
+  dictionnaire illisible, journal de mise au point désactivé en production).
 - **v2.0** — version Android : jeu complet en application native pour téléphone (portrait, dessin
   au `Canvas`, aucune dépendance), cinq langues avec leur propre clavier (QWERTY, AZERTY, QWERTZ)
-  et statistiques par langue, icône adaptative, APK signé de 70 Ko distribué dans les Releases.
+  et statistiques par langue, icône adaptative, APK signé distribué dans les Releases.
   Côté version bureau, rien ne change : les deux versions partagent les mêmes règles, la même
   palette et les mêmes principes d'affichage (couleur + symbole).
 - **v1.3** — finitions issues d'une seconde relecture croisée (deux modèles) : voile sombre derrière

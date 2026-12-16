@@ -1,13 +1,12 @@
 package fr.lengyuan.findmyword;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.HapticFeedbackConstants;
@@ -57,11 +56,21 @@ public class VueJeu extends View {
     private static final int ECART_RETOURNEMENT = 45;
     private static final int ATTENTE_APRES = 260;
 
+    /**
+     * Trace des zones tactiles, desactivee en production : elle ne s'active que
+     * si quelqu'un pose {@code adb shell setprop log.tag.FMW INFO} avant le
+     * lancement (utile pour les essais automatises).
+     */
+    private static final boolean TRACE =
+            android.util.Log.isLoggable("FMW", android.util.Log.INFO);
+
     // -------------------------------------------------------------- etat
 
     private final float dp;
     private final Paint f = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tx = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private Typeface police;
+    private Typeface policeGrasse;
     private final RectF rr = new RectF();
     private final Path chemin = new Path();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -97,6 +106,9 @@ public class VueJeu extends View {
     private float pad;
     private float enteteTop, enteteBas;
     private float pucesTop, pucesH, puceW, puceGap;
+    private float railGauche, railLargeur;
+    private int languePrecedente = -1;
+    private long glissementDebut;
     private float legendeTop, legendeH;
     private float tile, ecart;
     private float grilleGauche, grilleTop;
@@ -115,7 +127,6 @@ public class VueJeu extends View {
     private final RectF boutonPied = new RectF();
     private final RectF carte = new RectF();
     private final RectF boutonRejouer = new RectF();
-    private final RectF boutonCopier = new RectF();
 
     private static final int CIBLE_AUCUNE = 0;
     private static final int CIBLE_PUCE = 1;
@@ -124,7 +135,6 @@ public class VueJeu extends View {
     private static final int CIBLE_VALIDER = 4;
     private static final int CIBLE_PIED = 5;
     private static final int CIBLE_REJOUER = 6;
-    private static final int CIBLE_COPIER = 7;
     private static final int CIBLE_CARTE = 8;
     private static final int CIBLE_FERMER = 9;
 
@@ -136,6 +146,15 @@ public class VueJeu extends View {
         setBackgroundColor(FOND);
         setFocusable(true);
         setFocusableInTouchMode(true);
+        // Police embarquee : le rendu ne depend plus de la police systeme du
+        // telephone (certaines polices de marque abiment les capitales).
+        try {
+            police = Typeface.createFromAsset(contexte.getAssets(), "fonts/Roboto-Regular.ttf");
+            policeGrasse = Typeface.createFromAsset(contexte.getAssets(), "fonts/Roboto-Bold.ttf");
+        } catch (RuntimeException e) {
+            police = Typeface.create("sans-serif", Typeface.NORMAL);
+            policeGrasse = Typeface.create("sans-serif", Typeface.BOLD);
+        }
         for (int i = 0; i < puces.length; i++) {
             puces[i] = new RectF();
             for (int j = 0; j < 3; j++) {
@@ -269,6 +288,8 @@ public class VueJeu extends View {
         if (nouvelle == langue) {
             return;
         }
+        languePrecedente = langue.ordinal();
+        glissementDebut = System.currentTimeMillis();
         demarrerLangue(nouvelle, true);
     }
 
@@ -284,6 +305,13 @@ public class VueJeu extends View {
         comptabilisee = false;
         sautFait = false;
         revealLigne = -1;
+        // Les callbacks d'animation visaient la manche precedente : on les coupe
+        // pour qu'ils ne valident pas la nouvelle.
+        handler.removeCallbacks(finRevele);
+        handler.removeCallbacks(battement);
+        if (minuteurActif) {
+            handler.postDelayed(battement, 400);
+        }
         if (animer) {
             statut(nouvelle.nom);
         } else {
@@ -298,11 +326,75 @@ public class VueJeu extends View {
 
     /** Reserve aux essais automatiques : impose le mot secret d'une manche. */
     public void motImpose(String mot) {
-        if (mot == null || mot.length() != Partie.LONGUEUR) {
+        if (mot == null) {
             return;
         }
-        partie.secret = mot.toLowerCase(Locale.ROOT);
+        String propre = Partie.normaliser(mot).toLowerCase(Locale.ROOT);
+        if (propre.length() != Partie.LONGUEUR) {
+            return;
+        }
+        partie.secret = propre;
         partie.finie = false;
+        invalidate();
+    }
+
+    /** Sauvegarde la manche en cours pour survivre a une recreation d'activite. */
+    public void sauver(Bundle sortie) {
+        sortie.putString("langue", langue.code);
+        sortie.putString("secret", partie.secret);
+        StringBuilder essais = new StringBuilder();
+        for (int i = 0; i < partie.essaisUtilises && i < Partie.ESSAIS; i++) {
+            if (partie.joues[i] != null) {
+                if (essais.length() > 0) {
+                    essais.append(',');
+                }
+                essais.append(partie.joues[i]);
+            }
+        }
+        sortie.putString("essais", essais.toString());
+        sortie.putString("saisie", partie.saisie.toString());
+        sortie.putLong("ecoule", partie.finie ? partie.dureeMs
+                : System.currentTimeMillis() - partie.debut);
+    }
+
+    /** Restaure la manche sauvegardee, si elle correspond a la langue demandee. */
+    public void restaurer(Bundle etat) {
+        if (etat == null) {
+            return;
+        }
+        String code = etat.getString("langue");
+        String secret = etat.getString("secret");
+        if (code == null || secret == null || secret.length() != Partie.LONGUEUR) {
+            return;
+        }
+        for (Langue candidate : Langue.values()) {
+            if (candidate.code.equals(code) && candidate != langue) {
+                demarrerLangue(candidate, false);
+            }
+        }
+        if (!secret.equals(partie.secret)) {
+            String brut = etat.getString("essais", "");
+            String[] essais = brut.isEmpty() ? new String[0] : brut.split(",");
+            partie.reprendre(secret, essais, etat.getLong("ecoule", 0));
+            String saisie = etat.getString("saisie", "");
+            for (int i = 0; i < saisie.length(); i++) {
+                partie.ajouter(saisie.charAt(i));
+            }
+            for (int l = 0; l < partie.essaisUtilises; l++) {
+                memoriserLettres(l);
+            }
+            if (partie.finie) {
+                comptabilisee = true;
+                statut(partie.gagne
+                        ? String.format(langue.trouveEn, partie.essaisUtilises)
+                        : String.format(langue.motEtaitPhrase,
+                                partie.secret.toUpperCase(Locale.ROOT)));
+                dialoguePrevu = System.currentTimeMillis() + 400;
+            } else if (partie.essaisUtilises > 0) {
+                int reste = Partie.ESSAIS - partie.essaisUtilises;
+                statut(reste > 1 ? langue.reste(reste) : langue.dernierEssai);
+            }
+        }
         invalidate();
     }
 
@@ -368,6 +460,9 @@ public class VueJeu extends View {
 
     /** Trace les zones tactiles : utile pour les essais automatises via adb. */
     private void journaliser() {
+        if (!TRACE) {
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         sb.append("taille=").append(getWidth()).append('x').append(getHeight());
         for (int i = 0; i < puces.length; i++) {
@@ -399,15 +494,17 @@ public class VueJeu extends View {
         enteteTop = 14 * dp;
         enteteBas = enteteTop + 52 * dp;
 
-        puceGap = 7 * dp;
-        puceW = Math.min(58 * dp, (W - 2 * pad - 4 * puceGap) / 5f);
+        // Selecteur de langue : un seul rail arrondi, cinq segments egaux. La
+        // langue active est un galet plein qui glisse d'un segment a l'autre.
+        puceGap = 0;
         pucesTop = enteteBas + 4 * dp;
-        pucesH = 28 * dp;
-        float pucesLarg = Langue.values().length * puceW + (Langue.values().length - 1) * puceGap;
-        float x = (W - pucesLarg) / 2f;
+        pucesH = 30 * dp;
+        railGauche = (W - Math.min(W - 2 * pad, 5 * 62 * dp)) / 2f;
+        railLargeur = Math.min(W - 2 * pad, 5 * 62 * dp);
+        puceW = railLargeur / 5f;
         for (int i = 0; i < puces.length; i++) {
-            puces[i].set(x, pucesTop, x + puceW, pucesTop + pucesH);
-            x += puceW + puceGap;
+            puces[i].set(railGauche + i * puceW, pucesTop,
+                    railGauche + (i + 1) * puceW, pucesTop + pucesH);
         }
 
         legendeTop = pucesTop + pucesH + 9 * dp;
@@ -427,6 +524,16 @@ public class VueJeu extends View {
         float piedTop = H - 26 * dp - piedH;
         float clavierBas = piedTop - 10 * dp;
         clavierTop = clavierBas - clavierH;
+
+        // Ecran court : on retaille le clavier pour que la grille garde un minimum
+        // de place au lieu de laisser le clavier chevaucher la legende.
+        float plancherGrille = legendeTop + legendeH + 6 * 40 * dp;
+        while (keyH > 26 * dp && clavierTop < plancherGrille) {
+            keyH -= 1.5f * dp;
+            actionH = keyH * 0.92f;
+            clavierH = 3 * keyH + actionH + 3 * rangeeGap;
+            clavierTop = clavierBas - clavierH;
+        }
 
         statutH = 30 * dp;
         statutTop = clavierTop - 8 * dp - statutH;
@@ -572,18 +679,42 @@ public class VueJeu extends View {
 
     private void puces(Canvas c) {
         Langue[] toutes = Langue.values();
+        float rayon = pucesH / 2f;
+        // Le rail : une seule forme, bordee, qui regroupe les cinq langues.
+        rr.set(railGauche, pucesTop, railGauche + railLargeur, pucesTop + pucesH);
+        f.setStyle(Paint.Style.FILL);
+        f.setColor(S1);
+        c.drawRoundRect(rr, rayon, rayon, f);
+        f.setStyle(Paint.Style.STROKE);
+        f.setStrokeWidth(1 * dp);
+        f.setColor(BORD);
+        c.drawRoundRect(rr, rayon, rayon, f);
+        f.setStyle(Paint.Style.FILL);
+
+        // Galet de la langue active : il glisse depuis l'ancienne position.
+        int actif = langue.ordinal();
+        float position = actif;
+        if (languePrecedente >= 0 && languePrecedente != actif) {
+            float t = Math.min(1f, (System.currentTimeMillis() - glissementDebut) / 190f);
+            float lisse = 1f - (1f - t) * (1f - t);
+            position = languePrecedente + (actif - languePrecedente) * lisse;
+            if (t < 1f) {
+                postInvalidateDelayed(16);
+            } else {
+                languePrecedente = -1;
+            }
+        }
+        float marge = 3 * dp;
+        float galet = puceW - 2 * marge;
+        float x = railGauche + position * puceW + marge;
+        rr.set(x, pucesTop + marge, x + galet, pucesTop + pucesH - marge);
+        f.setColor(ACCENT);
+        c.drawRoundRect(rr, (pucesH - 2 * marge) / 2f, (pucesH - 2 * marge) / 2f, f);
+
         for (int i = 0; i < toutes.length; i++) {
             boolean choisie = toutes[i] == langue;
-            rr.set(puces[i]);
-            f.setColor(choisie ? 0xFF1B2740 : S1);
-            c.drawRoundRect(rr, 14 * dp, 14 * dp, f);
-            f.setStyle(Paint.Style.STROKE);
-            f.setStrokeWidth(choisie ? 1.6f * dp : 1 * dp);
-            f.setColor(choisie ? ACCENT_BORD : BORD);
-            c.drawRoundRect(rr, 14 * dp, 14 * dp, f);
-            f.setStyle(Paint.Style.FILL);
             texteCentre(c, toutes[i].sigle, puces[i].centerX(), puces[i].centerY() + 1 * dp,
-                    12 * dp, choisie ? TXT : TXT_DOUX, true);
+                    12.5f * dp, choisie ? 0xFFFFFFFF : TXT_DOUX, choisie);
         }
     }
 
@@ -843,8 +974,14 @@ public class VueJeu extends View {
         f.setColor(bord);
         c.drawRoundRect(rr, 10 * dp, 10 * dp, f);
         f.setStyle(Paint.Style.FILL);
+        float taille = Math.min(14 * dp, zone.height() * 0.38f);
+        float dispo = zone.width() - 14 * dp;
+        // Un libelle long (italien, allemand) ne doit jamais deborder du bouton.
+        while (taille > 8 * dp && largeurTexte(libelle, taille, true) > dispo) {
+            taille -= 0.5f * dp;
+        }
         texteCentre(c, libelle, zone.centerX(), zone.centerY() + 0.5f * dp,
-                Math.min(14 * dp, zone.height() * 0.38f), couleur, true);
+                taille, couleur, true);
     }
 
     private void pied(Canvas c) {
@@ -857,15 +994,22 @@ public class VueJeu extends View {
         f.setColor(BORD_FORT);
         c.drawRoundRect(rr, 12 * dp, 12 * dp, f);
         f.setStyle(Paint.Style.FILL);
+        float taille = 13 * dp;
+        float dispo = boutonPied.width() - 16 * dp;
+        while (taille > 9 * dp && largeurTexte(langue.nouvellePartie, taille, true) > dispo) {
+            taille -= 0.5f * dp;
+        }
         texteCentre(c, langue.nouvellePartie, boutonPied.centerX(), boutonPied.centerY() + 0.5f * dp,
-                13 * dp, TXT_DOUX, true);
+                taille, TXT_DOUX, true);
     }
 
     private void dialogue(Canvas c, long maintenant) {
         c.drawColor(VOILE);
         float W = getWidth();
         float largeur = Math.min(360 * dp, W - 36 * dp);
-        float hauteur = 352 * dp;
+        // La carte ne doit jamais depasser l'ecran : sur un petit telephone elle
+        // se contente de la place disponible.
+        float hauteur = Math.min(336 * dp, getHeight() - 56 * dp);
         float gauche = (W - largeur) / 2f;
         float haut = (getHeight() - hauteur) / 2f;
         carte.set(gauche, haut, gauche + largeur, haut + hauteur);
@@ -922,11 +1066,15 @@ public class VueJeu extends View {
         for (int v : rep) {
             max = Math.max(max, v);
         }
-        float hauteurBarre = 72 * dp;
+        float hauteurBarre = 84 * dp;
         float largeurBarre = Math.min(30 * dp, (largeur - 48 * dp) / 8f);
         float espaceBarre = 6 * dp;
         float totalBarres = 6 * largeurBarre + 5 * espaceBarre;
-        float baseBarre = y + hauteurBarre;
+        // Le bouton est place avant les barres : celles-ci s'arretent au-dessus,
+        // sinon les chiffres de l'axe passaient sous le bouton.
+        float basBoutons = carte.bottom - 22 * dp - 44 * dp;
+        float baseBarre = Math.min(y + hauteurBarre, basBoutons - 20 * dp);
+        hauteurBarre = Math.max(28 * dp, baseBarre - y);
         float px = carte.centerX() - totalBarres / 2f;
         // Ligne de base : elle ancre les barres et evite l'effet "flottant".
         f.setStyle(Paint.Style.STROKE);
@@ -952,14 +1100,10 @@ public class VueJeu extends View {
             px += largeurBarre + espaceBarre;
         }
 
-        float largeurBouton = (largeur - 24 * dp - 10 * dp) / 2f;
-        float basBoutons = carte.bottom - 22 * dp - 44 * dp;
-        boutonRejouer.set(carte.left + 24 * dp, basBoutons,
-                carte.left + 24 * dp + largeurBouton, basBoutons + 44 * dp);
-        boutonCopier.set(boutonRejouer.right + 10 * dp, basBoutons,
-                boutonRejouer.right + 10 * dp + largeurBouton, basBoutons + 44 * dp);
+        float basBoutonsFinal = basBoutons;
+        boutonRejouer.set(carte.left + 24 * dp, basBoutonsFinal,
+                carte.right - 24 * dp, basBoutonsFinal + 44 * dp);
         toucheAction(c, boutonRejouer, langue.rejouer, Partie.Etat.OK, false, true);
-        toucheAction(c, boutonCopier, langue.copier, Partie.Etat.VIDE, false, false);
     }
 
     // ------------------------------------------------------------- texte
@@ -986,29 +1130,27 @@ public class VueJeu extends View {
     private void preparer(float taille, int couleur, boolean gras) {
         tx.setTextSize(taille);
         tx.setColor(couleur);
-        tx.setTypeface(Typeface.create("sans-serif", gras ? Typeface.BOLD : Typeface.NORMAL));
+        tx.setTypeface(gras ? policeGrasse : police);
     }
 
     // ------------------------------------------------------------ toucher
 
     private int cibleEn(float x, float y, float[] info) {
-        for (int i = 0; i < puces.length; i++) {
-            if (puces[i].contains(x, y)) {
-                info[0] = i;
-                return CIBLE_PUCE;
-            }
-        }
+        // La carte de fin est modale : rien d'autre ne repond tant qu'elle est la.
         if (dialogue) {
             if (boutonRejouer.contains(x, y)) {
                 return CIBLE_REJOUER;
-            }
-            if (boutonCopier.contains(x, y)) {
-                return CIBLE_COPIER;
             }
             if (carte.contains(x, y)) {
                 return CIBLE_CARTE;
             }
             return CIBLE_FERMER;
+        }
+        for (int i = 0; i < puces.length; i++) {
+            if (puces[i].contains(x, y)) {
+                info[0] = i;
+                return CIBLE_PUCE;
+            }
         }
         for (int r = 0; r < 3; r++) {
             for (int col = 0; col < tailleRangee[r]; col++) {
@@ -1032,12 +1174,14 @@ public class VueJeu extends View {
 
     private int ciblePressee = CIBLE_AUCUNE;
     private float infoPressee;
+    private final float[] infoToucher = new float[1];
 
     @Override
     public boolean onTouchEvent(MotionEvent evenement) {
         float x = evenement.getX();
         float y = evenement.getY();
-        float[] info = new float[1];
+        float[] info = infoToucher;
+        info[0] = 0;
         switch (evenement.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 ciblePressee = cibleEn(x, y, info);
@@ -1088,9 +1232,6 @@ public class VueJeu extends View {
             case CIBLE_REJOUER:
                 rejouer();
                 break;
-            case CIBLE_COPIER:
-                copier();
-                break;
             case CIBLE_FERMER:
                 fermerDialogue();
                 break;
@@ -1098,29 +1239,5 @@ public class VueJeu extends View {
             default:
                 break;
         }
-    }
-
-    private void copier() {
-        StringBuilder texte = new StringBuilder("Find My Word ");
-        texte.append(partie.gagne ? String.valueOf(partie.essaisUtilises) : "X")
-                .append("/").append(Partie.ESSAIS).append('\n');
-        for (int l = 0; l <= Math.min(partie.essaisUtilises - 1, Partie.ESSAIS - 1); l++) {
-            for (int col = 0; col < Partie.LONGUEUR; col++) {
-                Partie.Etat etat = partie.etats[l][col];
-                texte.append(etat == Partie.Etat.OK ? "\uD83D\uDFE6"
-                        : etat == Partie.Etat.PRESENT ? "\uD83D\uDFE7" : "\u2B1C");
-            }
-            texte.append('\n');
-        }
-        ClipboardManager presse = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if (presse != null) {
-            presse.setPrimaryClip(ClipData.newPlainText("Find My Word", texte.toString()));
-        }
-        dialogue = false;
-        dialoguePrevu = -1;
-        messageNormal = langue.copie;
-        alerte = false;
-        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        invalidate();
     }
 }

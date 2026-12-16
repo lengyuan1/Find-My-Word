@@ -33,12 +33,13 @@ adb install -r dist/FindMyWord-Android.apk
 AndroidManifest.xml        activité unique, portrait, minSdk 24 / targetSdk 34
 res/                       icône (5 densités) et nom de l'application
 assets/answers_<lang>.txt  1200 mots de 5 lettres par langue (fréquence d'usage)
+assets/fonts/Roboto-*.ttf police embarquée (le rendu ne dépend plus du constructeur)
 src/fr/lengyuan/findmyword/
 ├── Partie.java            règles pures : 6 essais, 5 lettres, évaluation type Wordle
 ├── Banque.java            chargement des mots d'une langue depuis les assets
 ├── Langue.java            textes d'interface + disposition du clavier (QWERTY/AZERTY/QWERTZ)
 ├── Stats.java             statistiques par langue (SharedPreferences)
-├── VueJeu.java            tout le dessin, les animations et les zones tactiles
+├── VueJeu.java            dessin, animations, zones tactiles, sélecteur de langue à galet
 └── MainActivity.java      couleurs système, clavier physique, clavier logiciel masqué
 outils/IconeGen.java       génération de l'icône (Java2D)
 gen_mots.py                régénération des listes de mots depuis les fréquences OpenSubtitles
