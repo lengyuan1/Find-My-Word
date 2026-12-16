@@ -3,9 +3,9 @@
 Un jeu de devinette de mots (type Wordle) écrit en **Java pur**, avec une interface graphique
 Swing et une version console. Aucune bibliothèque externe : le jeu tient dans un seul fichier JAR.
 
-![Aperçu du jeu](docs/preview.png)
+![Aperçu du jeu](docs/apercu-jeu.png)
 
-![Écran de fin de partie](docs/preview-fin.png)
+![Écran de fin de partie](docs/apercu-fin.png)
 
 ## Télécharger et jouer (Windows / macOS / Linux)
 
@@ -124,8 +124,8 @@ src/
 mots_fr_5_lettres_equilibres_1000.json   dictionnaire (987 mots de 5 lettres)
 build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
-docs/preview.png                         capture d'écran (partie en cours)
-docs/preview-fin.png                     capture d'écran (fin de partie)
+docs/apercu-jeu.png                     capture d'écran (partie en cours)
+docs/apercu-fin.png                     capture d'écran (fin de partie)
 ```
 
 ## Historique
