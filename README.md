@@ -45,6 +45,20 @@ du bouton.
 Android 7.0 (API 24) et plus récent, écran en portrait. Aucune permission demandée, aucune donnée
 envoyée sur le réseau : les statistiques restent dans l'application.
 
+**Prêt pour Google Play.** L'application vise l'API 36 (Android 16), exigée par Play pour toute
+nouvelle application depuis le 31 août 2026, et gère l'affichage bord à bord imposé par Android 15 :
+la barre d'état et la barre de navigation sont prises en compte par le jeu, jamais recouvertes.
+L'archive publiée (`.aab`) se construit sans Gradle, avec `android\build-aab.ps1`
+(aapt2 `--proto-format`, javac, d8, bundletool, jarsigner).
+
+| Icône Play | Mise en avant |
+| --- | --- |
+| ![Icône](docs/play/icon-512.png) | ![Graphique de mise en avant](docs/play/feature-1024x500.png) |
+
+La fiche complète (textes français et anglais, captures 1080 × 2160, sécurité des données,
+classification) est dans [`docs/play/`](docs/play). Politique de confidentialité :
+[confidentialite.html](https://lengyuan1.github.io/Find-My-Word/confidentialite.html).
+
 ## Télécharger et jouer (Windows / macOS / Linux)
 
 1. Téléchargez `find-my-word.jar` (ou l'archive `FindMyWord-Windows.zip`) depuis la page
@@ -186,6 +200,11 @@ zones tactiles au `Canvas`) et `MainActivity`.
 
 ## Historique
 
+- **v2.0.3** — préparation de la publication sur Google Play. La cible passe à l'API 36 (Android 16)
+  et le jeu gère l'affichage bord à bord : le contenu se décale sous la barre d'état, la barre de
+  navigation est respectée, la mise en page reste identique au pixel. Nouvelle archive `.aab`,
+  icône 512 px, graphique de mise en avant, cinq captures recadrées au ratio 2:1 exigé par Play,
+  fiche bilingue et politique de confidentialité publiée.
 - **v2.0.2** — le sélecteur de langue devient un composant : une pastille fermée qui se déplie en
   rail, un galet qui se déforme (étirement, écrasement, halos, reflet) au lieu de sauter, des
   textes en fondu décalé, et un repli automatique dès qu'on rejoue ou qu'on tape une lettre.

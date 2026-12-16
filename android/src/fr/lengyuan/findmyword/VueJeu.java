@@ -128,6 +128,12 @@ public class VueJeu extends View {
     private float clavierTop;
     private float piedBoutonTop, piedBoutonH, piedBoutonGauche, piedBoutonLargeur;
 
+    // Encoches / barres systeme : depuis Android 15 l'application est dessinee
+    // bord a bord, donc c'est a nous de laisser la place a la barre d'etat et a
+    // la barre de navigation. Valeurs en pixels, fournies par MainActivity.
+    private int margeHaut;
+    private int margeBas;
+
     private final RectF[] puces = new RectF[Langue.values().length];
     private final RectF zoneSelecteur = new RectF();
     private final RectF halo = new RectF();
@@ -497,6 +503,21 @@ public class VueJeu extends View {
         journaliser();
     }
 
+    /**
+     * Reserve la place des barres systeme. Le dessin reste en coordonnees de la
+     * vue : on decale simplement le haut du contenu et on raccourcit l'aire utile
+     * en bas, ce qui reproduit exactement la mise en page des anciennes versions.
+     */
+    public void definirMarges(int haut, int bas) {
+        if (haut == margeHaut && bas == margeBas) {
+            return;
+        }
+        margeHaut = Math.max(0, haut);
+        margeBas = Math.max(0, bas);
+        mesurer();
+        invalidate();
+    }
+
     /** Trace les zones tactiles : utile pour les essais automatises via adb. */
     private void journaliser() {
         if (!TRACE) {
@@ -525,12 +546,12 @@ public class VueJeu extends View {
 
     private void mesurer() {
         float W = getWidth();
-        float H = getHeight();
+        float H = getHeight() - margeBas;
         if (W <= 0 || H <= 0) {
             return;
         }
         pad = 18 * dp;
-        enteteTop = 14 * dp;
+        enteteTop = margeHaut + 14 * dp;
         enteteBas = enteteTop + 52 * dp;
 
         // Selecteur de langue : une pastille fermee qui montre la langue active,

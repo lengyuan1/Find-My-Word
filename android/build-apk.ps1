@@ -6,8 +6,8 @@ $sdk     = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT }
            elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME }
            else { 'C:\AndroidSdk' }
 $java    = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin' } else { 'C:\Program Files\Java\jdk-21\bin' }
-$bt      = Join-Path $sdk 'build-tools\35.0.0'
-$android = Join-Path $sdk 'platforms\android-34\android.jar'
+$bt      = Join-Path $sdk 'build-tools\36.0.0'
+$android = Join-Path $sdk 'platforms\android-36\android.jar'
 $racine  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $build   = Join-Path $racine 'build'
 $dist    = Join-Path $racine 'dist'
@@ -37,8 +37,8 @@ Write-Host '5/6 assemblage'
     --manifest (Join-Path $racine 'AndroidManifest.xml') `
     -A (Join-Path $racine 'assets') `
     --java (Join-Path $build 'gen') `
-    --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 24 --version-name '2.0.2' `
+    --min-sdk-version 24 --target-sdk-version 36 `
+    --version-code 25 --version-name '2.0.3' `
     (Join-Path $build 'res.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link a echoue' }
 
@@ -71,3 +71,4 @@ if ($LASTEXITCODE -ne 0) { throw 'apksigner a echoue' }
 & (Join-Path $bt 'apksigner.bat') verify --print-certs $apk | Select-Object -First 3
 $taille = [math]::Round((Get-Item $apk).Length / 1KB, 1)
 Write-Host "APK pret : $apk ($taille Ko)"
+
