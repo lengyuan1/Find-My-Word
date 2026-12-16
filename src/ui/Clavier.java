@@ -1,6 +1,7 @@
 package ui;
 
 import javax.swing.JComponent;
+import javax.swing.Timer;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -116,6 +117,32 @@ final class Clavier extends JComponent {
     void reinitialiser() {
         etats.clear();
         repaint();
+    }
+
+    /**
+     * Allume brièvement une touche, même quand la lettre vient du clavier
+     * physique : la main voit où le caractère est parti. Le clavier virtuel
+     * reste ainsi cohérent avec la grille, quelle que soit la saisie.
+     */
+    void simulerAppui(char lettre) {
+        char l = Character.toUpperCase(lettre);
+        if (l < 'A' || l > 'Z') {
+            return;
+        }
+        touchePressee = l;
+        repaint();
+        final long debut = System.currentTimeMillis();
+        Timer t = new Timer(30, null);
+        t.addActionListener(ev -> {
+            if (System.currentTimeMillis() - debut >= 110) {
+                if (touchePressee == l) {
+                    touchePressee = 0;
+                    repaint();
+                }
+                ((Timer) ev.getSource()).stop();
+            }
+        });
+        t.start();
     }
 
     private void seMettreAJour(Touche t) {
@@ -248,7 +275,7 @@ final class Clavier extends JComponent {
         g2.draw(forme);
 
         boolean petit = libelle.length() > 1;
-        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(11, h * (petit ? 0.28 : 0.34))));
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, (int) Math.max(12, h * (petit ? 0.28 : 0.38))));
         g2.setColor(texte);
         FontMetrics fm = g2.getFontMetrics();
         int tx = (int) Math.round(x + (w - fm.stringWidth(libelle)) / 2.0);

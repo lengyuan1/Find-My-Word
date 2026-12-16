@@ -127,6 +127,12 @@ docs/preview.png                         capture d'écran
 
 ## Historique
 
+- **v1.3** — finitions issues d'une seconde relecture croisée (deux modèles) : voile sombre derrière
+  la carte de fin (la dernière ligne de cases ne dépasse plus), petite salve de sauts sur la ligne
+  gagnante, pastille d'état à largeur fixe (le regard ne saute plus d'un message à l'autre) avec
+  repère ambre sur les alertes, touche du clavier virtuel qui s'allume aussi quand on tape au
+  clavier physique, libellés de touches plus grands, révélation plus vive, et barres de répartition
+  qui poussent à l'ouverture.
 - **v1.2** — passage d'un exercice à un vrai jeu : clavier virtuel AZERTY qui affiche l'état des
   lettres, lettres écrites directement dans la grille (plus de champ de saisie), révélation animée
   case par case, messages d'alerte dans la pastille d'état, chronomètre et compteur d'essais,

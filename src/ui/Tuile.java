@@ -28,7 +28,7 @@ public class Tuile extends JComponent {
 
     public enum Etat { VIDE, SAISIE, OK, PRESENT, ABSENT }
 
-    private static final int DUREE_RETOURNEMENT = 250;
+    private static final int DUREE_RETOURNEMENT = 220;
     private static final int DUREE_SECOUSSE = 320;
 
     private String lettre = "";
@@ -37,6 +37,7 @@ public class Tuile extends JComponent {
 
     private double echelleX = 1.0;
     private double decalageX = 0.0;
+    private double decalageY = 0.0;
     private Timer animation;
 
     public Tuile() {
@@ -57,6 +58,7 @@ public class Tuile extends JComponent {
         this.etat = nouvelEtat == null ? Etat.VIDE : nouvelEtat;
         this.echelleX = 1.0;
         this.decalageX = 0.0;
+        this.decalageY = 0.0;
         repaint();
     }
 
@@ -136,8 +138,46 @@ public class Tuile extends JComponent {
         t.start();
     }
 
-    private void stopperAnimation() {
-        if (animation != null) {
+    /**
+     * Petit saut vertical, pour fêter la ligne gagnante : la case décolle de
+     * quelques pixels, deux fois, en s'amortissant. Rien ne bouge dans la
+     * grille (aucune case ne pousse les autres).
+     */
+    public void sauter(int delaiMs) {
+        if (delaiMs <= 0) {
+            sauterMaintenant();
+            return;
+        }
+        Timer attente = new Timer(delaiMs, null);
+        attente.setRepeats(false);
+        attente.addActionListener(ev -> sauterMaintenant());
+        stopperAnimation();
+        animation = attente;
+        attente.start();
+    }
+
+    private void sauterMaintenant() {
+        final long debut = System.currentTimeMillis();
+        final int duree = 460;
+        Timer t = new Timer(14, null);
+        t.addActionListener(ev -> {
+            double p = Math.min(1.0, (System.currentTimeMillis() - debut) / (double) duree);
+            // deux bonds amortis : |sin| sur deux périodes, amplitude décroissante
+            double amplitude = Math.abs(Math.sin(p * Math.PI * 2)) * 9.0 * (1.0 - p * 0.65);
+            decalageY = -amplitude;
+            repaint();
+            if (p >= 1.0) {
+                decalageY = 0.0;
+                ((Timer) ev.getSource()).stop();
+                repaint();
+            }
+        });
+        stopperAnimation();
+        animation = t;
+        t.start();
+    }
+
+    private void stopperAnimation() {        if (animation != null) {
             animation.stop();
             animation = null;
         }
@@ -170,6 +210,9 @@ public class Tuile extends JComponent {
             g2.scale(Math.max(0.02, echelleX), 1.0);
             g2.translate(-w / 2.0, 0);
         }
+        if (decalageY != 0.0) {
+            g2.translate(0, decalageY);
+        }
 
         Color fond;
         Color bord;
@@ -201,10 +244,10 @@ public class Tuile extends JComponent {
                 epaisseurBord = 2.0f;
             }
             default -> {
-                fond = actif ? new Color(0x1E, 0x24, 0x2E) : Palette.SURFACE_2;
-                bord = actif ? new Color(0x4B, 0x84, 0xF7, 120) : Palette.BORDURE;
+                fond = actif ? new Color(0x20, 0x2A, 0x3A) : Palette.SURFACE_2;
+                bord = actif ? Palette.ACCENT_BORD : Palette.BORDURE;
                 texte = Palette.TEXTE;
-                epaisseurBord = 1.5f;
+                epaisseurBord = actif ? 2.0f : 1.5f;
             }
         }
 

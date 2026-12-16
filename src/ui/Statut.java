@@ -21,12 +21,15 @@ final class Statut extends JComponent {
 
     private static final int HAUTEUR = 28;
     private static final int RAYON = 12;
+    /** Largeur stable : la pastille ne bouge plus quand le message change. */
+    private static final int LARGEUR_FIXE = 300;
     private static final Font POLICE = new Font(Font.SANS_SERIF, Font.PLAIN, 13);
 
     private String texte = " ";
     private Color couleurTexte = Palette.TEXTE_DOUX;
     private Color fond = Palette.SURFACE_1;
     private Color contour = Palette.BORDURE;
+    private boolean alerte;
 
     Statut() {
         setOpaque(false);
@@ -39,6 +42,7 @@ final class Statut extends JComponent {
     }
 
     void setAlerte(boolean alerte) {
+        this.alerte = alerte;
         couleurTexte = alerte ? Palette.PRESENT : Palette.TEXTE_DOUX;
         fond = alerte ? Palette.ALERTE_FOND : Palette.SURFACE_1;
         contour = alerte ? Palette.ALERTE_BORD : Palette.BORDURE;
@@ -74,7 +78,7 @@ final class Statut extends JComponent {
         g2.setFont(POLICE);
         FontMetrics fm = g2.getFontMetrics();
         String affiche = texte;
-        int largeur = Math.min(dispoTotale, Math.max(200, fm.stringWidth(affiche) + 36));
+        int largeur = Math.min(dispoTotale, LARGEUR_FIXE);
         int dispo = largeur - 24;
         if (fm.stringWidth(affiche) > dispo) {
             while (affiche.length() > 3 && fm.stringWidth(affiche + "\u2026") > dispo) {
@@ -91,8 +95,14 @@ final class Statut extends JComponent {
         g2.setStroke(new BasicStroke(1f));
         g2.draw(forme);
 
+        if (alerte) {
+            g2.setColor(couleurTexte);
+            double r = 3.5;
+            g2.fill(new java.awt.geom.Ellipse2D.Double(xPilule + 13 - r, HAUTEUR / 2.0 - r, r * 2, r * 2));
+        }
+
         g2.setColor(couleurTexte);
-        int x = xPilule + Math.max(8, (largeur - fm.stringWidth(affiche)) / 2);
+        int x = xPilule + (alerte ? 16 : 0) + Math.max(8, (largeur - (alerte ? 16 : 0) - fm.stringWidth(affiche)) / 2);
         int y = (HAUTEUR - fm.getHeight()) / 2 + fm.getAscent();
         g2.drawString(affiche, x, y);
         g2.dispose();

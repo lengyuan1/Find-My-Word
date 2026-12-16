@@ -57,7 +57,7 @@ public class FindMyWordFrame extends JFrame {
     private static final int LONGUEUR = 5;
     private static final String FICHIER_MOTS = "mots_fr_5_lettres_equilibres_1000.json";
     private static final int TAILLE_CASE = 60;
-    private static final int DUREE_ENTRE_CASES = 60;
+    private static final int DUREE_ENTRE_CASES = 45;
     private static final String INDICE = "Une seule fois chaque lettre par essai.";
 
     private final Tuile[][] tuiles = new Tuile[ESSAIS_MAX][LONGUEUR];
@@ -425,6 +425,7 @@ public class FindMyWordFrame extends JFrame {
         }
         saisie.append(lettre);
         tuiles[ligneCourante][saisie.length() - 1].afficher(String.valueOf(lettre), Tuile.Etat.SAISIE);
+        clavier.simulerAppui(lettre);
     }
 
     private void effacerLettre() {
@@ -467,7 +468,7 @@ public class FindMyWordFrame extends JFrame {
         saisie.setLength(0);
 
         final int generationCourante = generation;
-        Timer apres = new Timer(DUREE_ENTRE_CASES * LONGUEUR + 400, e -> {
+        Timer apres = new Timer(DUREE_ENTRE_CASES * LONGUEUR + 300, e -> {
             // Une nouvelle partie a pu démarrer pendant l'animation : l'ancien
             // minuteur ne doit surtout pas toucher à l'état du nouveau jeu.
             if (generationCourante != generation) {
@@ -536,6 +537,14 @@ public class FindMyWordFrame extends JFrame {
 
     private void terminer(boolean gagne) {
         partieFinie = true;
+        if (gagne) {
+            // La ligne gagnante fait un petit saut, case par case : la récompense
+            // se voit dans la grille avant que la carte de fin n'apparaisse.
+            int ligneGagnante = Math.max(0, Math.min(ESSAIS_MAX - 1, ligneCourante));
+            for (int c = 0; c < LONGUEUR; c++) {
+                tuiles[ligneGagnante][c].sauter(c * 55);
+            }
+        }
         long secondes = Math.max(0, (System.currentTimeMillis() - debutPartie) / 1000);
         chrono.setText(String.format("%d:%02d", secondes / 60, secondes % 60));
         if (gagne) {

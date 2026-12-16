@@ -102,8 +102,9 @@ final class DialogFin extends JDialog {
         motPanel.setOpaque(false);
         for (int i = 0; i < 5; i++) {
             Tuile t = new Tuile(48);
-            t.afficher(String.valueOf(mot.charAt(i)),
-                    gagne ? Tuile.Etat.OK : Tuile.Etat.SAISIE);
+            // Le mot secret est une reponse revelee, pas une saisie en cours :
+            // il garde donc le style « valide » dans les deux issues.
+            t.afficher(String.valueOf(mot.charAt(i)), Tuile.Etat.OK);
             motPanel.add(t);
         }
         motPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -173,13 +174,41 @@ final class DialogFin extends JDialog {
         Dimension pref = carte.getPreferredSize();
         carte.setPreferredSize(new Dimension(440, pref.height));
 
-        setContentPane(carte);
+        // Voile modal : la fenêtre de jeu reste visible mais s'assombrit, la
+        // carte de fin se détache au centre. Sans ce voile, la dernière ligne
+        // de cases dépassait derrière la carte, ce qui ressemblait à un bug.
+        JPanel voile = new JPanel(new java.awt.GridBagLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(new Color(8, 10, 14, 170));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.dispose();
+            }
+        };
+        voile.setOpaque(false);
+        voile.add(carte);
+        voile.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (!carte.getBounds().contains(e.getPoint())) {
+                    dispose();
+                }
+            }
+        });
+
+        setContentPane(voile);
         getRootPane().registerKeyboardAction((ActionEvent e) -> dispose(),
                 KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
         getRootPane().setDefaultButton(rejouerBtn);
-        pack();
-        setLocationRelativeTo(hote);
+        if (hote != null) {
+            setBounds(hote.getBounds());
+        } else {
+            pack();
+            setLocationRelativeTo(null);
+        }
+        validate();
     }
 
     /** Petit bloc « valeur + libellé ». */
@@ -218,10 +247,29 @@ final class DialogFin extends JDialog {
         private final Historique historique;
         private final int essaiCourant;
 
+        private float progression;
+
         Repartition(Historique historique, int essaiCourant) {
             this.historique = historique;
             this.essaiCourant = essaiCourant;
             setOpaque(false);
+        }
+
+        /** Les barres poussent à l'ouverture : l'écran de fin se « remplit ». */
+        @Override
+        public void addNotify() {
+            super.addNotify();
+            final long debut = System.currentTimeMillis();
+            javax.swing.Timer t = new javax.swing.Timer(16, null);
+            t.addActionListener(ev -> {
+                double p = Math.min(1.0, (System.currentTimeMillis() - debut) / 520.0);
+                progression = (float) (1.0 - Math.pow(1.0 - p, 3));
+                repaint();
+                if (p >= 1.0) {
+                    ((javax.swing.Timer) ev.getSource()).stop();
+                }
+            });
+            t.start();
         }
 
         @Override
@@ -246,7 +294,7 @@ final class DialogFin extends JDialog {
                 double part = historique.repartition(i) / (double) max;
                 int valeur = historique.repartition(i);
                 if (valeur > 0) {
-                    int largeur = (int) Math.round(Math.max(6, part * largeurUtile));
+                    int largeur = (int) Math.round(Math.max(6, part * largeurUtile * progression));
                     RoundRectangle2D barre = new RoundRectangle2D.Float(
                             largeurEtiquette, y + 4, largeur, hauteurLigne - 9, 7, 7);
                     g2.setColor(courant ? Palette.ACCENT : Palette.SURFACE_3);
