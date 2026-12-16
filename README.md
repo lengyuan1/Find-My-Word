@@ -5,6 +5,8 @@ Swing et une version console. Aucune bibliothèque externe : le jeu tient dans u
 
 ![Aperçu du jeu](docs/preview.png)
 
+![Écran de fin de partie](docs/preview-fin.png)
+
 ## Télécharger et jouer (Windows / macOS / Linux)
 
 1. Téléchargez `find-my-word.jar` (ou l'archive `FindMyWord-Windows.zip`) depuis la page
@@ -122,7 +124,8 @@ src/
 mots_fr_5_lettres_equilibres_1000.json   dictionnaire (987 mots de 5 lettres)
 build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
-docs/preview.png                         capture d'écran
+docs/preview.png                         capture d'écran (partie en cours)
+docs/preview-fin.png                     capture d'écran (fin de partie)
 ```
 
 ## Historique
