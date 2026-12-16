@@ -860,14 +860,20 @@ public class VueJeu extends View {
             chevron(c, gauche + largeur - 17 * dp, haut + h / 2f, 1f - formeSelecteur, a);
         }
 
-        float alphaOuvert = Math.max(0f, Math.min(1f, (formeSelecteur - 0.32f) / 0.5f));
+        float alphaOuvert = Math.max(0f, Math.min(1f, (formeSelecteur - 0.22f) / 0.5f));
         if (alphaOuvert > 0.01f) {
-            int a = (int) (255 * alphaOuvert);
             for (int i = 0; i < toutes.length; i++) {
                 boolean choisie = toutes[i] == langue;
                 int couleur = choisie ? 0xFFFFFFFF : TXT_DOUX;
-                f.setAlpha(a);
-                texteCentre(c, toutes[i].sigle, puces[i].centerX(), puces[i].centerY() + 1 * dp,
+                // Apparition en vague : chaque code part un peu apres le precedent,
+                // sinon les cinq sigles clignotent ensemble et l'oeil ne suit rien.
+                float vague = Math.max(0f, Math.min(1f, (formeSelecteur - 0.22f - i * 0.035f) / 0.42f));
+                if (vague <= 0.01f) {
+                    continue;
+                }
+                f.setAlpha((int) (255 * vague));
+                texteCentre(c, toutes[i].sigle, puces[i].centerX(),
+                        puces[i].centerY() + 1 * dp + (1f - vague) * 2 * dp,
                         12.5f * dp, couleur, choisie);
                 f.setAlpha(255);
             }
@@ -1430,9 +1436,11 @@ public class VueJeu extends View {
     private void agir(int cible, float info) {
         switch (cible) {
             case CIBLE_PUCE:
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 changerLangue(Langue.values()[(int) info]);
                 break;
             case CIBLE_SELECTEUR:
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 if (selecteurOuvert) {
                     replierSelecteur();
                 } else {
