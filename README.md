@@ -29,16 +29,24 @@ java -jar find-my-word.jar --console
 - Le jeu choisit un mot secret de **5 lettres** dans un dictionnaire de 987 mots français.
 - Vous avez **6 essais**.
 - Après chaque essai, les cases se colorent :
-  - **vert** : lettre bien placée,
-  - **jaune** : lettre présente mais mal placée,
+  - **bleu + ✔ (coin)** : lettre bien placée,
+  - **ambre + ▲ (coin)** : lettre présente mais mal placée,
   - **gris** : lettre absente du mot.
+
+  Les deux états faciles à confondre utilisent un bleu et un ambre très différents en teinte
+  **et** en luminosité, et chacun porte un symbole : la couleur seule n'est jamais la seule
+  information (lisible aussi en cas de daltonisme ou sur un écran délavé).
 - Règle maison conservée depuis la première version : **une lettre ne peut pas être proposée
   deux fois dans le même essai** (les mots à lettre double sont donc refusés).
 - Les accents et les majuscules/minuscules sont normalisés : `PORTE`, `porte` et `pôrte` sont équivalents.
 
 ## Fonctionnalités
 
-- Interface graphique Swing (grille colorée, chronomètre, bouton « Nouvelle partie »).
+- Interface graphique Swing : grille colorée, légende des trois états, chronomètre,
+  bouton « Nouvelle partie ».
+- Saisie clavier « où qu'on clique » : on tape directement, sans devoir viser le champ.
+- Écran de fin de partie soigné (vert/rouge, mot révélé, temps, essais) avec
+  **Rejouer**, **Copier** (résultat en emojis, prêt à partager) et **Fermer**.
 - Version console conservée (`--console`).
 - Dictionnaire chargé depuis un fichier JSON, embarqué dans le JAR : aucun fichier externe à côté.
 - Architecture orientée objet : `modele` (métier), `words` (accès au dictionnaire), `ui` (fenêtre),
@@ -90,7 +98,11 @@ src/
 │   ├── JsonWordSet.java          lecture du JSON sans dépendance externe
 │   └── TestWordSet.java          petit test de la couche words
 └── ui/
-    └── FindMyWordFrame.java      fenêtre Swing
+    ├── FindMyWordFrame.java      fenêtre de jeu (grille, saisie, statut)
+    ├── Tuile.java                une case : couleur + symbole (✔ / ▲)
+    ├── Bouton.java               bouton plat dessiné à la main (rendu identique partout)
+    ├── DialogFin.java            écran de fin de partie (Rejouer / Copier / Fermer)
+    └── Palette.java              couleurs et contrastes du thème sombre
 mots_fr_5_lettres_equilibres_1000.json   dictionnaire (987 mots de 5 lettres)
 build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
@@ -99,6 +111,11 @@ docs/preview.png                         capture d'écran
 
 ## Historique
 
+- **v1.1** — lisibilité et fin de partie : les trois états passent en bleu / ambre / gris
+  (teinte **et** luminosité différentes) avec un symbole par état, légende ajoutée au-dessus de
+  la grille, boutons redessinés (le JButton système devenait blanc et illisible sous Windows),
+  nouvel écran de fin de partie (mot révélé, temps, essais, Rejouer / Copier / Fermer),
+  saisie possible sans viser le champ, et capture d'écran mise à jour.
 - **v1.0** — passage du prototype console à un vrai logiciel : interface graphique Swing,
   JAR exécutable autonome, dictionnaire embarqué, classes `WordSet` / `JsonWordSet` ajoutées
   (sans elles le dépôt ne compilait plus), correctifs de saisie (effacement du champ, accents,

@@ -8,3 +8,7 @@ src/words/WordSet.java
 src/words/JsonWordSet.java
 src/words/TestWordSet.java
 src/ui/FindMyWordFrame.java
+src/ui/Tuile.java
+src/ui/Bouton.java
+src/ui/DialogFin.java
+src/ui/Palette.java
