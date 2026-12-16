@@ -7,7 +7,8 @@ Swing et une version console. Aucune bibliothèque externe : le jeu tient dans u
 
 ## Télécharger et jouer (Windows / macOS / Linux)
 
-1. Téléchargez `find-my-word.jar` (ou l'archive `FindMyWord-Windows.zip` du dernier *Release*).
+1. Téléchargez `find-my-word.jar` (ou l'archive `FindMyWord-Windows.zip`) depuis la page
+   [**Releases**](https://github.com/lengyuan1/Find-My-Word/releases/latest).
 2. Vérifiez que Java est installé : <https://adoptium.net/> (JDK ou JRE 17 recommandé).
 3. **Windows** : double-cliquez sur `FindMyWord.bat` (ou sur le JAR si Java est associé).
 
