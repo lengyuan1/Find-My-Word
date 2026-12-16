@@ -2,9 +2,11 @@ package fr.lengyuan.findmyword;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -105,10 +107,19 @@ public class VueJeu extends View {
 
     private float pad;
     private float enteteTop, enteteBas;
-    private float pucesTop, pucesH, puceW, puceGap;
+    private float pucesTop, pucesH, puceW;
     private float railGauche, railLargeur;
-    private int languePrecedente = -1;
-    private long glissementDebut;
+    private float largeurFermee;
+    private boolean selecteurOuvert;
+    private long selecteurDebut;
+    private float formeSelecteur;
+    private float formeDepart;
+    private int galetOrigine;
+    private int galetCible;
+    private long galetDebut;
+    private float galetPosition;
+    private long repliPrevu = -1;
+    private long pulsationDebut;
     private float legendeTop, legendeH;
     private float tile, ecart;
     private float grilleGauche, grilleTop;
@@ -118,6 +129,11 @@ public class VueJeu extends View {
     private float piedBoutonTop, piedBoutonH, piedBoutonGauche, piedBoutonLargeur;
 
     private final RectF[] puces = new RectF[Langue.values().length];
+    private final RectF zoneSelecteur = new RectF();
+    private final RectF halo = new RectF();
+    private final Path path = new Path();
+    private LinearGradient degradeGalet;
+    private LinearGradient degradeReflet;
     private final RectF[][] lgl = new RectF[Langue.values().length][3];
     private final RectF[][] touches = new RectF[3][10];
     private final char[][] lettresTouches = new char[3][10];
@@ -137,6 +153,14 @@ public class VueJeu extends View {
     private static final int CIBLE_REJOUER = 6;
     private static final int CIBLE_CARTE = 8;
     private static final int CIBLE_FERMER = 9;
+    private static final int CIBLE_SELECTEUR = 10;
+
+    /** Duree de la metamorphose ferme <-> ouvert du selecteur de langue. */
+    private static final long DUREE_FORME = 230;
+    /** Duree du ressort qui porte le galet d'un segment a l'autre. */
+    private static final long DUREE_GLISSEMENT = 270;
+    /** Petit temps d'arret avant que le selecteur se replie apres le choix. */
+    private static final long TEMPS_AVANT_REPLI = 190;
 
     // ------------------------------------------------------- cycle de vie
 
@@ -161,6 +185,9 @@ public class VueJeu extends View {
                 lgl[i][j] = new RectF();
             }
         }
+        // Une seule respiration de la pastille au demarrage : elle signale qu'on
+        // peut la toucher, puis plus rien ne bouge sans action du joueur.
+        pulsationDebut = System.currentTimeMillis();
         for (int r = 0; r < 3; r++) {
             for (int c = 0; c < 10; c++) {
                 touches[r][c] = new RectF();
@@ -194,6 +221,10 @@ public class VueJeu extends View {
     // ------------------------------------------------------------ actions
 
     public void ajouterLettre(char c) {
+        // Le joueur se remet a taper : le selecteur de langue se range tout seul.
+        if (selecteurOuvert && formeSelecteur > 0.2f) {
+            replierSelecteur();
+        }
         if (dialogue || partie.finie || revealLigne >= 0) {
             return;
         }
@@ -286,15 +317,23 @@ public class VueJeu extends View {
 
     public void changerLangue(Langue nouvelle) {
         if (nouvelle == langue) {
+            replierSelecteur();
             return;
         }
-        languePrecedente = langue.ordinal();
-        glissementDebut = System.currentTimeMillis();
+        galetOrigine = Math.round(galetPosition);
+        galetCible = nouvelle.ordinal();
+        galetDebut = System.currentTimeMillis();
         demarrerLangue(nouvelle, true);
+        // On laisse le temps de voir le galet se poser, puis le selecteur se replie.
+        repliPrevu = System.currentTimeMillis() + TEMPS_AVANT_REPLI;
     }
 
     private void demarrerLangue(Langue nouvelle, boolean animer) {
         langue = nouvelle;
+        if (galetDebut == 0) {
+            galetCible = nouvelle.ordinal();
+            galetPosition = galetCible;
+        }
         banque = Banque.charger(getContext(), nouvelle);
         stats = new Stats(getContext(), nouvelle);
         partie = new Partie();
@@ -494,14 +533,15 @@ public class VueJeu extends View {
         enteteTop = 14 * dp;
         enteteBas = enteteTop + 52 * dp;
 
-        // Selecteur de langue : un seul rail arrondi, cinq segments egaux. La
-        // langue active est un galet plein qui glisse d'un segment a l'autre.
-        puceGap = 0;
-        pucesTop = enteteBas + 4 * dp;
-        pucesH = 30 * dp;
-        railGauche = (W - Math.min(W - 2 * pad, 5 * 62 * dp)) / 2f;
+        // Selecteur de langue : une pastille fermee qui montre la langue active,
+        // puis un rail de cinq segments quand on la deplie. La hauteur ne bouge
+        // jamais : seule la largeur s'etire, donc rien d'autre ne se decale.
+        pucesTop = enteteBas + 5 * dp;
+        pucesH = 32 * dp;
         railLargeur = Math.min(W - 2 * pad, 5 * 62 * dp);
+        railGauche = (W - railLargeur) / 2f;
         puceW = railLargeur / 5f;
+        largeurFermee = Math.min(railLargeur, 104 * dp);
         for (int i = 0; i < puces.length; i++) {
             puces[i].set(railGauche + i * puceW, pucesTop,
                     railGauche + (i + 1) * puceW, pucesTop + pucesH);
@@ -630,6 +670,10 @@ public class VueJeu extends View {
         if (maintenant < presseJusqua) {
             return true;
         }
+        if (repliPrevu > 0) {
+            postInvalidateDelayed(50);
+            return true;
+        }
         if (dialoguePrevu > 0) {
             postInvalidateDelayed(50);
             return true;
@@ -679,43 +723,211 @@ public class VueJeu extends View {
 
     private void puces(Canvas c) {
         Langue[] toutes = Langue.values();
-        float rayon = pucesH / 2f;
-        // Le rail : une seule forme, bordee, qui regroupe les cinq langues.
-        rr.set(railGauche, pucesTop, railGauche + railLargeur, pucesTop + pucesH);
+        long maintenant = System.currentTimeMillis();
+
+        // Metamorphose ferme <-> ouvert : largeur interpolee, courbe qui demarre
+        // vite puis se pose (easeOutCubic), interruption geree depuis la forme
+        // courante pour ne jamais repartir de zero.
+        float cible = selecteurOuvert ? 1f : 0f;
+        if (formeSelecteur != cible) {
+            float t = Math.min(1f, (maintenant - selecteurDebut) / (float) DUREE_FORME);
+            float e = 1f - (float) Math.pow(1f - t, 3);
+            formeSelecteur = formeDepart + (cible - formeDepart) * e;
+            if (t >= 1f) {
+                formeSelecteur = cible;
+                formeDepart = cible;
+            }
+        }
+
+        // Ressort du galet : il part de l'ancien segment et se pose sur le nouveau
+        // avec un tres leger depassement (formule amortie, bornee).
+        if (galetDebut > 0) {
+            float t = Math.min(1f, (maintenant - galetDebut) / (float) DUREE_GLISSEMENT);
+            double f = 1 - Math.exp(-7 * t) * Math.cos(10 * t);
+            float borne = (float) Math.max(0, Math.min(1.02, f));
+            galetPosition = galetOrigine + (galetCible - galetOrigine) * borne;
+            if (t >= 1f) {
+                galetPosition = galetCible;
+                galetDebut = 0;
+            }
+        } else {
+            galetPosition = galetCible;
+        }
+
+        float h = pucesH;
+        float rayon = h / 2f;
+        float largeur = largeurFermee + (railLargeur - largeurFermee) * formeSelecteur;
+        float gauche = (getWidth() - largeur) / 2f;
+        float haut = pucesTop;
+        zoneSelecteur.set(gauche, haut - 6 * dp, gauche + largeur, haut + h + 6 * dp);
+
+        // Corps de verre : surface sombre, filet clair, reflet sur la moitie haute.
+        rr.set(gauche, haut, gauche + largeur, haut + h);
         f.setStyle(Paint.Style.FILL);
         f.setColor(S1);
         c.drawRoundRect(rr, rayon, rayon, f);
+
+        // Galet : il occupe toute la pastille fermee, puis se rétracte sur le
+        // segment actif. C'est la meme forme qui se deforme, pas deux objets.
+        float marge = 3 * dp;
+        float segmentGauche = railGauche + galetPosition * puceW + marge;
+        float segmentDroite = railGauche + (galetPosition + 1) * puceW - marge;
+        float galetGauche = (gauche + marge) + (segmentGauche - (gauche + marge)) * formeSelecteur;
+        float galetDroite = (gauche + largeur - marge)
+                + (segmentDroite - (gauche + largeur - marge)) * formeSelecteur;
+
+        // Etirement liquide : la goutte s'allonge pendant le trajet et s'aplatit
+        // legerement, puis reprend sa forme.
+        float course = 0f;
+        if (galetDebut > 0) {
+            float t = Math.min(1f, (maintenant - galetDebut) / (float) DUREE_GLISSEMENT);
+            course = (float) Math.sin(Math.PI * Math.min(1f, t * 1.1));
+        }
+        float demi = (galetDroite - galetGauche) / 2f;
+        float centre = (galetGauche + galetDroite) / 2f;
+        float etire = demi * (1f + 0.16f * course);
+        float hauteurGalet = (h - 2 * marge) * (1f - 0.10f * course);
+        rr.set(centre - etire, haut + marge + (h - 2 * marge - hauteurGalet) / 2f,
+                centre + etire, haut + marge + (h - 2 * marge + hauteurGalet) / 2f);
+
+        // Halos : trois ovales translucides donnent le volume sans flou couteux.
+        int[] halos = {0x164B84F7, 0x104B84F7, 0x084B84F7};
+        for (int i = 0; i < halos.length; i++) {
+            float debord = (i + 1) * 3 * dp;
+            halo.set(rr.left - debord, rr.top - debord, rr.right + debord, rr.bottom + debord);
+            f.setColor(halos[i]);
+            c.drawRoundRect(halo, (hauteurGalet + 2 * debord) / 2f,
+                    (hauteurGalet + 2 * debord) / 2f, f);
+        }
+
+        // Invitation discrete au lancement : la pastille respire une fois.
+        if (pulsationDebut > 0 && !selecteurOuvert) {
+            float t = (maintenant - pulsationDebut) / 2200f;
+            if (t >= 0f && t <= 1f) {
+                float souffle = 5 * dp * (float) Math.sin(Math.PI * t);
+                int alpha = (int) (0x1E * (1f - t));
+                halo.set(gauche - souffle, haut - souffle,
+                        gauche + largeur + souffle, haut + h + souffle);
+                f.setColor((alpha << 24) | 0x4B84F7);
+                c.drawRoundRect(halo, rayon + souffle, rayon + souffle, f);
+            }
+        }
+
+        // Les halos sont translucides : leur `setColor` laisse l'alpha du pinceau
+        // a 8-22/255. Sans ce reset, le galet se dessinait presque invisible.
+        f.setAlpha(255);
+        f.setStyle(Paint.Style.FILL);
+        if (degradeGalet == null) {
+            degradeGalet = new LinearGradient(0, 0, 0, hauteurGalet,
+                    0xFF5B90F8, 0xFF3F72E6, Shader.TileMode.CLAMP);
+        }
+        f.setShader(degradeGalet);
+        c.drawRoundRect(rr, hauteurGalet / 2f, hauteurGalet / 2f, f);
+        f.setShader(null);
+        f.setStyle(Paint.Style.STROKE);
+        f.setStrokeWidth(1 * dp);
+        f.setColor(0x66FFFFFF);
+        c.drawRoundRect(rr, hauteurGalet / 2f, hauteurGalet / 2f, f);
+        f.setStyle(Paint.Style.FILL);
+
+        // Reflet : un voile blanc qui s'eteint vers le bas, sur le galet seul.
+        if (degradeReflet == null) {
+            degradeReflet = new LinearGradient(0, 0, 0, hauteurGalet,
+                    0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+        }
+        f.setAlpha(255);
+        f.setShader(degradeReflet);
+        c.drawRoundRect(rr, hauteurGalet / 2f, hauteurGalet / 2f, f);
+        f.setShader(null);
+
+        // Filet du rail (visible quand la pastille est depliee).
+        rr.set(gauche, haut, gauche + largeur, haut + h);
         f.setStyle(Paint.Style.STROKE);
         f.setStrokeWidth(1 * dp);
         f.setColor(BORD);
         c.drawRoundRect(rr, rayon, rayon, f);
         f.setStyle(Paint.Style.FILL);
 
-        // Galet de la langue active : il glisse depuis l'ancienne position.
-        int actif = langue.ordinal();
-        float position = actif;
-        if (languePrecedente >= 0 && languePrecedente != actif) {
-            float t = Math.min(1f, (System.currentTimeMillis() - glissementDebut) / 190f);
-            float lisse = 1f - (1f - t) * (1f - t);
-            position = languePrecedente + (actif - languePrecedente) * lisse;
-            if (t < 1f) {
-                postInvalidateDelayed(16);
-            } else {
-                languePrecedente = -1;
+        // Textes : le sigle de la pastille s'efface pendant que les cinq codes
+        // apparaissent, en fondu decale pour guider le regard.
+        float alphaFerme = 1f - Math.min(1f, formeSelecteur / 0.42f);
+        if (alphaFerme > 0.01f) {
+            int a = (int) (255 * alphaFerme);
+            f.setAlpha(a);
+            texteCentre(c, langue.sigle, gauche + largeur / 2f - 8 * dp, haut + h / 2f + 1 * dp,
+                    12.5f * dp, 0xFFFFFFFF, true);
+            f.setAlpha(255);
+            chevron(c, gauche + largeur - 17 * dp, haut + h / 2f, 1f - formeSelecteur, a);
+        }
+
+        float alphaOuvert = Math.max(0f, Math.min(1f, (formeSelecteur - 0.32f) / 0.5f));
+        if (alphaOuvert > 0.01f) {
+            int a = (int) (255 * alphaOuvert);
+            for (int i = 0; i < toutes.length; i++) {
+                boolean choisie = toutes[i] == langue;
+                int couleur = choisie ? 0xFFFFFFFF : TXT_DOUX;
+                f.setAlpha(a);
+                texteCentre(c, toutes[i].sigle, puces[i].centerX(), puces[i].centerY() + 1 * dp,
+                        12.5f * dp, couleur, choisie);
+                f.setAlpha(255);
             }
         }
-        float marge = 3 * dp;
-        float galet = puceW - 2 * marge;
-        float x = railGauche + position * puceW + marge;
-        rr.set(x, pucesTop + marge, x + galet, pucesTop + pucesH - marge);
-        f.setColor(ACCENT);
-        c.drawRoundRect(rr, (pucesH - 2 * marge) / 2f, (pucesH - 2 * marge) / 2f, f);
 
-        for (int i = 0; i < toutes.length; i++) {
-            boolean choisie = toutes[i] == langue;
-            texteCentre(c, toutes[i].sigle, puces[i].centerX(), puces[i].centerY() + 1 * dp,
-                    12.5f * dp, choisie ? 0xFFFFFFFF : TXT_DOUX, choisie);
+        if (galetDebut > 0 || formeSelecteur != cible
+                || (pulsationDebut > 0 && maintenant < pulsationDebut + 2200)) {
+            postInvalidateOnAnimation();
         }
+        if (repliPrevu > 0 && maintenant >= repliPrevu) {
+            repliPrevu = -1;
+            replierSelecteur();
+        }
+    }
+
+    /** Petit chevron vers le bas ; tourne de 180 degres quand le selecteur s'ouvre. */
+    private void chevron(Canvas c, float cx, float cy, float ouverture, int alpha) {
+        float t = Math.max(0f, Math.min(1f, 1f - ouverture));
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(180f * t);
+        f.setStyle(Paint.Style.STROKE);
+        f.setStrokeWidth(1.6f * dp);
+        f.setStrokeCap(Paint.Cap.ROUND);
+        f.setColor((Math.min(255, (int) (alpha * 0.85f)) << 24) | 0xFFFFFF);
+        path.reset();
+        float l = 3.4f * dp;
+        path.moveTo(-l, -l * 0.45f);
+        path.lineTo(0, l * 0.55f);
+        path.lineTo(l, -l * 0.45f);
+        c.drawPath(path, f);
+        f.setStrokeCap(Paint.Cap.BUTT);
+        f.setStyle(Paint.Style.FILL);
+        c.restore();
+    }
+
+    private void deplierSelecteur() {
+        if (selecteurOuvert) {
+            return;
+        }
+        formeDepart = formeSelecteur;
+        selecteurDebut = System.currentTimeMillis();
+        selecteurOuvert = true;
+        repliPrevu = -1;
+        galetPosition = langue.ordinal();
+        galetCible = langue.ordinal();
+        galetDebut = 0;
+        pulsationDebut = 0;
+        invalidate();
+    }
+
+    private void replierSelecteur() {
+        if (!selecteurOuvert) {
+            return;
+        }
+        formeDepart = formeSelecteur;
+        selecteurDebut = System.currentTimeMillis();
+        selecteurOuvert = false;
+        repliPrevu = -1;
+        invalidate();
     }
 
     private void legende(Canvas c) {
@@ -1147,10 +1359,13 @@ public class VueJeu extends View {
             return CIBLE_FERMER;
         }
         for (int i = 0; i < puces.length; i++) {
-            if (puces[i].contains(x, y)) {
+            if (formeSelecteur > 0.55f && puces[i].contains(x, y)) {
                 info[0] = i;
                 return CIBLE_PUCE;
             }
+        }
+        if (zoneSelecteur.contains(x, y)) {
+            return CIBLE_SELECTEUR;
         }
         for (int r = 0; r < 3; r++) {
             for (int col = 0; col < tailleRangee[r]; col++) {
@@ -1216,6 +1431,13 @@ public class VueJeu extends View {
         switch (cible) {
             case CIBLE_PUCE:
                 changerLangue(Langue.values()[(int) info]);
+                break;
+            case CIBLE_SELECTEUR:
+                if (selecteurOuvert) {
+                    replierSelecteur();
+                } else {
+                    deplierSelecteur();
+                }
                 break;
             case CIBLE_LETTRE:
                 ajouterLettre((char) info);

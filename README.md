@@ -22,9 +22,17 @@ dépendance, qui s'installe et se lance sans Java.
    acceptez, puis « Installer ». (C'est normal pour une application distribuée hors Play Store.)
 3. L'icône **Find My Word** apparaît dans le tiroir d'applications.
 
-**Cinq langues, cinq claviers.** Le rail en haut de l'écran change de langue à tout moment : un
-galet bleu glisse d'un segment à l'autre, et le clavier comme **tous** les textes suivent. Les
+**Cinq langues, cinq claviers, un sélecteur qui se déplie.** Sous le titre, une pastille bleue
+rappelle la langue en cours — `EN` au départ. On la touche : elle s'étire en un rail de cinq
+segments, le galet bleu s'y rétracte et glisse jusqu'à la langue choisie, puis tout se replie
+dans la pastille, qui affiche le nouveau code. Le clavier et **tous** les textes suivent, et les
 statistiques sont comptées séparément par langue. L'anglais est la langue par défaut.
+
+![Sélecteur de langue déplié](docs/apercu-android-selecteur.png)
+
+Le galet est une seule forme qui se déforme au lieu de sauter d'une case à l'autre : elle s'étire
+pendant le trajet, s'aplatit légèrement, puis se pose avec un très léger dépassement. Trois halos
+translucides et un reflet donnent le volume, sans flou coûteux ni image.
 
 ![Interface française, clavier AZERTY](docs/apercu-android-fr.png)
 
@@ -178,6 +186,12 @@ zones tactiles au `Canvas`) et `MainActivity`.
 
 ## Historique
 
+- **v2.0.2** — le sélecteur de langue devient un composant : une pastille fermée qui se déplie en
+  rail, un galet qui se déforme (étirement, écrasement, halos, reflet) au lieu de sauter, des
+  textes en fondu décalé, et un repli automatique dès qu'on rejoue ou qu'on tape une lettre.
+  Au passage : la pastille respire une fois au lancement pour montrer qu'elle se touche, et une
+  douzaine de détails de dessin sont corrigés (alpha du pinceau qui rendait le galet transparent,
+  libellé hors de la pastille, rythme des halos).
 - **v2.0.1** — corrections après essais sur téléphone réel. La police est embarquée (certains
   téléphones remplaçaient le E majuscule par une forme illisible), le bouton « Copier » inutile
   disparaît, le sélecteur de langue devient un rail unique avec un galet qui glisse, les barres de
