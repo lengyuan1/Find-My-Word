@@ -1,6 +1,10 @@
-src/jeu/Game.java
 src/jeu/Main.java
+src/jeu/Game.java
 src/modele/Word.java
 src/modele/WordRepository.java
 src/modele/JsonWordRepository.java
 src/modele/FixedWordRepository.java
+src/words/WordSet.java
+src/words/JsonWordSet.java
+src/words/TestWordSet.java
+src/ui/FindMyWordFrame.java

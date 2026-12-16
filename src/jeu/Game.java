@@ -37,13 +37,13 @@ public class Game {
                 System.out.println("\nEssais restants : " + this.essaisRestants);
                 System.out.print("Propose un mot de 5 lettres : ");
                 
-                String saisie = scanner.nextLine();
+                String saisie = lire(scanner);
 
                 //  Bloque les lettres en double 
                 while (contientLettresEnDouble(saisie)) {
                     System.out.println("Erreur : Vous ne pouvez pas proposer plusieurs fois la même lettre.");
                     System.out.print("Propose un autre mot : ");
-                    saisie = scanner.nextLine();
+                    saisie = lire(scanner);
                 }
 
 
@@ -82,7 +82,7 @@ public class Game {
 
             // 3. Fin de la manche : on demande au joueur s'il veut continuer
             System.out.print("\nVoulez-vous rejouer une partie ? (O/N) : ");
-            String reponse = scanner.nextLine();
+            String reponse = lire(scanner);
 
             // Si le joueur tape 'N' ou 'n', on casse la grande boucle
             if (reponse.equals("N") || reponse.equals("n")) {
@@ -95,7 +95,18 @@ public class Game {
         scanner.close();
     }
 
-    //  Vérifie si le mot contient des doublons 
+
+    // Lit une ligne ; si l'entrée se termine (EOT), on quitte proprement.
+    private static String lire(Scanner scanner) {
+        if (!scanner.hasNextLine()) {
+            System.out.println("\nFin de la saisie. A bientot.");
+            scanner.close();
+            System.exit(0);
+        }
+        return scanner.nextLine();
+    }
+
+    //  Vérifie si le mot contient des doublons
     private boolean contientLettresEnDouble(String saisie) {
         // On compare chaque lettre avec toutes les lettres suivantes
         for (int i = 0; i < saisie.length(); i++) {
