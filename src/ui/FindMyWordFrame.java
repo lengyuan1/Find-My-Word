@@ -62,6 +62,7 @@ public class FindMyWordFrame extends JFrame {
     private long debutPartie;
     private boolean partieFinie;
     private final List<String> historique = new ArrayList<>();
+    private java.awt.KeyEventDispatcher clavierGlobal;
 
     public FindMyWordFrame() {
         super("Find My Word");
@@ -85,30 +86,64 @@ public class FindMyWordFrame extends JFrame {
      * (par exemple après avoir cliqué sur « Nouvelle partie »).
      */
     private void installerClavier() {
-        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
-                .addKeyEventDispatcher(e -> {
-                    if (e.getID() != java.awt.event.KeyEvent.KEY_TYPED) {
-                        return false;
-                    }
-                    if (partieFinie || !champ.isEnabled() || champ.isFocusOwner()) {
-                        return false;
-                    }
-                    String propre = normaliser(String.valueOf(e.getKeyChar()));
-                    if (propre.isEmpty()) {
-                        return false;
-                    }
-                    champ.requestFocusInWindow();
-                    champ.setText(champ.getText() + propre);
-                    return true;
-                });
-        getContentPane().addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mousePressed(java.awt.event.MouseEvent e) {
-                if (!partieFinie) {
-                    champ.requestFocusInWindow();
+        clavierGlobal = e -> {
+            if (partieFinie || !champ.isEnabled() || champ.isFocusOwner()) {
+                return false;
+            }
+            if (e.getID() == java.awt.event.KeyEvent.KEY_PRESSED
+                    && e.getKeyCode() == java.awt.event.KeyEvent.VK_BACK_SPACE) {
+                String actuel = champ.getText();
+                if (actuel.isEmpty()) {
+                    return false;
                 }
+                champ.requestFocusInWindow();
+                champ.setText(actuel.substring(0, actuel.length() - 1));
+                return true;
+            }
+            if (e.getID() != java.awt.event.KeyEvent.KEY_TYPED) {
+                return false;
+            }
+            String propre = normaliser(String.valueOf(e.getKeyChar()));
+            if (propre.isEmpty()) {
+                return false;
+            }
+            champ.requestFocusInWindow();
+            champ.setText(champ.getText() + propre);
+            return true;
+        };
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                .addKeyEventDispatcher(clavierGlobal);
+        // Sans ce retrait, le dispatcher garde la fenêtre en vie et peut
+        // intercepter les frappes d'une autre fenêtre.
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                        .removeKeyEventDispatcher(clavierGlobal);
+                clavierGlobal = null;
             }
         });
+        installerFocusAuClic(getContentPane());
+    }
+
+    /** Cliquer n'importe où (hors boutons/champ) rend la main au champ de saisie. */
+    private void installerFocusAuClic(java.awt.Container conteneur) {
+        for (java.awt.Component c : conteneur.getComponents()) {
+            if (c instanceof Bouton || c instanceof JTextField) {
+                continue;
+            }
+            c.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(java.awt.event.MouseEvent e) {
+                    if (!partieFinie && champ.isEnabled()) {
+                        champ.requestFocusInWindow();
+                    }
+                }
+            });
+            if (c instanceof java.awt.Container) {
+                installerFocusAuClic((java.awt.Container) c);
+            }
+        }
     }
 
     private JPanel entete() {
@@ -240,6 +275,14 @@ public class FindMyWordFrame extends JFrame {
             }
             motSecret = depot.getWord();
         } catch (RuntimeException e) {
+            // Sans dictionnaire il n'y a pas de partie possible : on bloque la
+            // saisie au lieu de laisser un motSecret null provoquer un plantage.
+            partieFinie = true;
+            motSecret = null;
+            champ.setEnabled(false);
+            valider.setEnabled(false);
+            essaisRestants.setText("Dictionnaire indisponible");
+            setStatut("Impossible de charger le dictionnaire.");
             JOptionPane.showMessageDialog(this,
                     "Impossible de charger le dictionnaire :\n" + e.getMessage(),
                     "Erreur", JOptionPane.ERROR_MESSAGE);
@@ -264,7 +307,7 @@ public class FindMyWordFrame extends JFrame {
     }
 
     private void validerEssai() {
-        if (partieFinie) {
+        if (partieFinie || motSecret == null) {
             return;
         }
         String saisie = normaliser(champ.getText());

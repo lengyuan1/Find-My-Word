@@ -121,10 +121,16 @@ final class DialogFin extends JDialog {
             dispose();
         });
         copierBtn.addActionListener(e -> {
-            Toolkit.getDefaultToolkit().getSystemClipboard()
-                    .setContents(new StringSelection(resume), null);
-            copierBtn.setText("Copié !");
-            copierBtn.setEnabled(false);
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .setContents(new StringSelection(resume), null);
+                copierBtn.setText("Copié !");
+                copierBtn.setEnabled(false);
+            } catch (RuntimeException ex) {
+                // Presse-papiers indisponible (session verrouillée, etc.) :
+                // on le dit, et on laisse le bouton utilisable.
+                copierBtn.setText("Copie impossible");
+            }
         });
         fermerBtn.addActionListener(e -> dispose());
 
