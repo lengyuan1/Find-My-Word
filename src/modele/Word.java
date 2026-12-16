@@ -27,14 +27,21 @@ public class Word {
         // On référence les lettres du mot secret
         for (int i = 0; i < 5; i++) {
             char lettre = cible.charAt(i);
-            occurences[lettre - 'A']++;
+            int index = lettre - 'A';
+            if (index >= 0 && index < 26) {
+                occurences[index]++;
+            }
         }
 
         // On cherche d'abord les lettres bien placées (OK)
         for (int i = 0; i < 5; i++) {
-            if (proposition.charAt(i) == cible.charAt(i)) {
+            char lettre = proposition.charAt(i);
+            if (lettre == cible.charAt(i)) {
                 resultat[i] = "OK";
-                occurences[proposition.charAt(i) - 'A']--; 
+                int index = lettre - 'A';
+                if (index >= 0 && index < 26) {
+                    occurences[index]--;
+                }
             }
         }
 

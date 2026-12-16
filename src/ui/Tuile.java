@@ -1,6 +1,7 @@
 package ui;
 
 import javax.swing.JComponent;
+import javax.swing.Timer;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -15,37 +16,131 @@ import java.awt.geom.RoundRectangle2D;
 /**
  * Une case de la grille.
  *
- * <p>Trois états, distingués à la fois par la couleur et par un symbole dans le
- * coin supérieur droit : crochet blanc pour « bien placé », triangle sombre pour
- * « mal placé », rien pour « absent ».</p>
+ * <p>Quatre apparences : vide, en cours de saisie (bordure d'accent), et les
+ * trois résultats. Les résultats sont distingués par la couleur ET par un
+ * symbole dans le coin, donc jamais par la seule couleur.</p>
+ *
+ * <p>La révélation se fait par un retournement horizontal (l'échelle en X part
+ * de 1, tombe à 0, la couleur change, puis remonte à 1) : c'est ce détail qui
+ * donne l'impression d'une application soignée plutôt que d'un exercice.</p>
  */
 public class Tuile extends JComponent {
 
-    public enum Etat { VIDE, OK, PRESENT, ABSENT }
+    public enum Etat { VIDE, SAISIE, OK, PRESENT, ABSENT }
+
+    private static final int DUREE_RETOURNEMENT = 250;
+    private static final int DUREE_SECOUSSE = 320;
 
     private String lettre = "";
     private Etat etat = Etat.VIDE;
-    private final int tailleCase;
+    private boolean actif;
+
+    private double echelleX = 1.0;
+    private double decalageX = 0.0;
+    private Timer animation;
 
     public Tuile() {
-        this(64);
+        this(62);
     }
 
     public Tuile(int tailleCase) {
-        this.tailleCase = tailleCase;
         setPreferredSize(new Dimension(tailleCase, tailleCase));
-        setMinimumSize(new Dimension(tailleCase / 2, tailleCase / 2));
+        setMinimumSize(new Dimension(28, 28));
         setOpaque(false);
+        setFocusable(false);
     }
 
-    public void afficher(String lettre, Etat etat) {
-        this.lettre = lettre == null ? "" : lettre;
-        this.etat = etat == null ? Etat.VIDE : etat;
+    /** Change immédiatement le contenu (saisie au clavier, remise à zéro). */
+    public void afficher(String nouvelleLettre, Etat nouvelEtat) {
+        stopperAnimation();
+        this.lettre = nouvelleLettre == null ? "" : nouvelleLettre;
+        this.etat = nouvelEtat == null ? Etat.VIDE : nouvelEtat;
+        this.echelleX = 1.0;
+        this.decalageX = 0.0;
         repaint();
     }
 
     public void vider() {
         afficher("", Etat.VIDE);
+    }
+
+    /** Met la case en avant lorsqu'elle appartient à la ligne en cours de saisie. */
+    public void setActif(boolean actif) {
+        this.actif = actif;
+        repaint();
+    }
+
+    /**
+     * Révèle le résultat avec un retournement, après un petit délai : les cases
+     * d'une même ligne se retournent ainsi l'une après l'autre.
+     */
+    public void reveler(String nouvelleLettre, Etat nouvelEtat, int delaiMs) {
+        stopperAnimation();
+        final String l = nouvelleLettre == null ? "" : nouvelleLettre;
+        final Etat e = nouvelEtat == null ? Etat.VIDE : nouvelEtat;
+        if (delaiMs <= 0) {
+            retourner(l, e);
+            return;
+        }
+        Timer attente = new Timer(delaiMs, null);
+        attente.setRepeats(false);
+        attente.addActionListener(ev -> retourner(l, e));
+        animation = attente;
+        attente.start();
+    }
+
+    private void retourner(String l, Etat e) {
+        final long debut = System.currentTimeMillis();
+        boolean[] bascule = {false};
+        Timer t = new Timer(15, null);
+        t.addActionListener(ev -> {
+            double p = Math.min(1.0, (System.currentTimeMillis() - debut) / (double) DUREE_RETOURNEMENT);
+            echelleX = Math.abs(1.0 - 2.0 * p);
+            if (echelleX < 0.06) {
+                echelleX = 0.06;
+            }
+            if (p >= 0.5 && !bascule[0]) {
+                bascule[0] = true;
+                lettre = l;
+                etat = e;
+            }
+            repaint();
+            if (p >= 1.0) {
+                echelleX = 1.0;
+                lettre = l;
+                etat = e;
+                ((Timer) ev.getSource()).stop();
+                repaint();
+            }
+        });
+        animation = t;
+        t.start();
+    }
+
+    /** Petit tremblement horizontal, pour un mot refusé. */
+    public void secouer() {
+        final long debut = System.currentTimeMillis();
+        Timer t = new Timer(12, null);
+        t.addActionListener(ev -> {
+            double p = Math.min(1.0, (System.currentTimeMillis() - debut) / (double) DUREE_SECOUSSE);
+            decalageX = Math.sin(p * Math.PI * 6) * 7.0 * (1.0 - p);
+            repaint();
+            if (p >= 1.0) {
+                decalageX = 0.0;
+                ((Timer) ev.getSource()).stop();
+                repaint();
+            }
+        });
+        stopperAnimation();
+        animation = t;
+        t.start();
+    }
+
+    private void stopperAnimation() {
+        if (animation != null) {
+            animation.stop();
+            animation = null;
+        }
     }
 
     public Etat etat() {
@@ -61,48 +156,70 @@ public class Tuile extends JComponent {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
 
         int w = getWidth();
         int h = getHeight();
-        int marge = 1;
-        float arc = Math.max(6f, h * 0.14f);
+        if (w <= 2 || h <= 2) {
+            g2.dispose();
+            return;
+        }
+
+        if (echelleX < 0.999 || decalageX != 0.0) {
+            g2.translate(decalageX + w / 2.0, 0);
+            g2.scale(Math.max(0.02, echelleX), 1.0);
+            g2.translate(-w / 2.0, 0);
+        }
 
         Color fond;
         Color bord;
         Color texte;
+        float epaisseurBord;
         switch (etat) {
             case OK -> {
                 fond = Palette.OK;
                 bord = Palette.OK_BORD;
                 texte = Color.WHITE;
+                epaisseurBord = 1.5f;
             }
             case PRESENT -> {
                 fond = Palette.PRESENT;
                 bord = Palette.PRESENT;
                 texte = Palette.PRESENT_TEXTE;
+                epaisseurBord = 1.5f;
             }
             case ABSENT -> {
                 fond = Palette.ABSENT;
                 bord = Palette.ABSENT_BORD;
                 texte = Palette.ABSENT_TEXTE;
+                epaisseurBord = 1.5f;
+            }
+            case SAISIE -> {
+                fond = Palette.SURFACE_3;
+                bord = Palette.ACCENT_BORD;
+                texte = Palette.TEXTE;
+                epaisseurBord = 2.0f;
             }
             default -> {
-                fond = Palette.VIDE;
-                bord = Palette.BORD_VIDE;
+                fond = actif ? new Color(0x1E, 0x24, 0x2E) : Palette.SURFACE_2;
+                bord = actif ? new Color(0x4B, 0x84, 0xF7, 120) : Palette.BORDURE;
                 texte = Palette.TEXTE;
+                epaisseurBord = 1.5f;
             }
         }
 
+        float marge = 1.5f;
+        float arc = Math.max(8f, h * 0.16f);
         RoundRectangle2D forme = new RoundRectangle2D.Float(
                 marge, marge, w - 2f * marge, h - 2f * marge, arc, arc);
         g2.setColor(fond);
         g2.fill(forme);
         g2.setColor(bord);
-        g2.setStroke(new BasicStroke(Math.max(1.5f, h / 32f)));
+        g2.setStroke(new BasicStroke(epaisseurBord));
         g2.draw(forme);
 
         if (!lettre.isEmpty()) {
-            int taille = Math.max(12, (int) (h * 0.50));
+            int taille = Math.max(11, (int) (h * 0.46));
             g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, taille));
             g2.setColor(texte);
             FontMetrics fm = g2.getFontMetrics();
@@ -111,28 +228,27 @@ public class Tuile extends JComponent {
             g2.drawString(lettre, x, y);
         }
 
-        // Petit symbole dans le coin : la couleur seule ne suffit pas à
-        // distinguer « bien placé » de « mal placé ».
+        // Symbole discret dans le coin : repère lisible même sans percevoir la teinte.
         if (etat == Etat.OK || etat == Etat.PRESENT) {
-            double s = Math.max(5.0, h * 0.095);
-            double ecart = Math.max(5.0, h * 0.11);
-            double cx = w - ecart - s * 0.5;
-            double cy = h - ecart - s * 0.5;
+            double s = Math.max(6.0, h * 0.10);
+            double margeSymb = Math.max(6.0, h * 0.10);
+            double cx = w - margeSymb - s * 0.45;
+            double cy = h - margeSymb - s * 0.45;
             if (etat == Etat.OK) {
-                g2.setColor(Color.WHITE);
-                g2.setStroke(new BasicStroke(Math.max(1.5f, h / 30f),
+                g2.setColor(new Color(255, 255, 255, 235));
+                g2.setStroke(new BasicStroke(Math.max(1.6f, h / 34f),
                         BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 Path2D crochet = new Path2D.Double();
                 crochet.moveTo(cx - s * 0.55, cy - s * 0.05);
                 crochet.lineTo(cx - s * 0.12, cy + s * 0.42);
-                crochet.lineTo(cx + s * 0.6, cy - s * 0.5);
+                crochet.lineTo(cx + s * 0.60, cy - s * 0.50);
                 g2.draw(crochet);
             } else {
-                g2.setColor(Palette.PRESENT_TEXTE);
+                g2.setColor(new Color(0x24, 0x1A, 0x00, 220));
                 Path2D triangle = new Path2D.Double();
                 triangle.moveTo(cx, cy - s * 0.55);
-                triangle.lineTo(cx + s * 0.65, cy + s * 0.45);
-                triangle.lineTo(cx - s * 0.65, cy + s * 0.45);
+                triangle.lineTo(cx + s * 0.62, cy + s * 0.42);
+                triangle.lineTo(cx - s * 0.62, cy + s * 0.42);
                 triangle.closePath();
                 g2.fill(triangle);
             }

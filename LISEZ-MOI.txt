@@ -1,0 +1,32 @@
+FIND MY WORD — version 1.2
+==========================
+
+Devine un mot francais de 5 lettres en 6 essais.
+
+COMMENT JOUER
+-------------
+1. Decompressez cette archive ou vous voulez.
+2. Double-cliquez sur FindMyWord.bat.
+   (Si rien ne s'ouvre : installez Java 17 ou plus depuis https://adoptium.net/
+    puis relancez le fichier .bat.)
+3. Tapez les lettres au clavier, ou cliquez sur les touches a l'ecran.
+   Entree valide l'essai, Retour arriere efface une lettre.
+
+LIRE LES COULEURS
+-----------------
+BLEU  + ✔ : la lettre est dans le mot, a la bonne place.
+AMBRE + ▲ : la lettre est dans le mot, mais pas a cette place.
+GRIS      : la lettre n'est pas dans le mot.
+Le symbole dans le coin permet de distinguer les trois cas meme si les
+couleurs se ressemblent (ecran delave, daltonisme).
+
+REGLES
+------
+- Une seule fois chaque lettre par essai (regle maison du jeu d'origine).
+- Les accents et les majuscules n'ont pas d'importance.
+
+VOS DONNEES
+-----------
+Les statistiques (parties, victoires, serie) restent sur votre ordinateur,
+dans le fichier .find-my-word\stats.properties de votre dossier personnel.
+Rien n'est envoye sur Internet.

@@ -42,11 +42,23 @@ java -jar find-my-word.jar --console
 
 ## Fonctionnalités
 
-- Interface graphique Swing : grille colorée, légende des trois états, chronomètre,
-  bouton « Nouvelle partie ».
-- Saisie clavier « où qu'on clique » : on tape directement, sans devoir viser le champ.
-- Écran de fin de partie soigné (vert/rouge, mot révélé, temps, essais) avec
-  **Rejouer**, **Copier** (résultat en emojis, prêt à partager) et **Fermer**.
+- **Clavier virtuel AZERTY** : chaque touche prend la couleur des lettres déjà essayées, donc le
+  clavier sert aussi de résumé de la partie. On peut jouer entièrement à la souris, ou au clavier
+  physique, indifféremment.
+- **Les lettres s'écrivent dans la grille** : pas de champ de saisie à viser, la lettre apparaît
+  directement dans la case de la ligne en cours, qui est mise en avant.
+- **Révélation animée** : les cases se retournent l'une après l'autre, la couleur arrive au milieu
+  du retournement ; le clavier se met à jour en même temps.
+- **Messages éphémères** (« il faut 5 lettres », « lettre déjà utilisée », « copié ») au lieu de
+  boîtes de dialogue qui interrompent le jeu.
+- **Statistiques locales** : parties jouées, pourcentage de victoires, série en cours, répartition
+  des victoires selon le nombre d'essais. Enregistrées dans
+  `%USERPROFILE%\.find-my-word\stats.properties` (aucune donnée envoyée sur le réseau).
+- **Écran de fin de partie** avec le mot révélé, le temps, les essais, les statistiques et trois
+  actions : **Rejouer**, **Copier** (résultat en emojis, prêt à partager) et **Fermer**.
+- Thème sombre construit sur des surfaces de plus en plus claires plutôt que sur du noir pur,
+  texte blanc cassé, contraste vérifié, et un symbole (✔ / ▲) en plus de la couleur pour les deux
+  états faciles à confondre.
 - Version console conservée (`--console`).
 - Dictionnaire chargé depuis un fichier JSON, embarqué dans le JAR : aucun fichier externe à côté.
 - Architecture orientée objet : `modele` (métier), `words` (accès au dictionnaire), `ui` (fenêtre),
@@ -98,11 +110,15 @@ src/
 │   ├── JsonWordSet.java          lecture du JSON sans dépendance externe
 │   └── TestWordSet.java          petit test de la couche words
 └── ui/
-    ├── FindMyWordFrame.java      fenêtre de jeu (grille, saisie, statut)
-    ├── Tuile.java                une case : couleur + symbole (✔ / ▲)
+    ├── FindMyWordFrame.java      fenêtre de jeu (grille, clavier, chrono, états)
+    ├── Clavier.java              clavier virtuel AZERTY (saisie + couleurs des lettres)
+    ├── Tuile.java                une case : états, retournement, secousse
+    ├── Statut.java               pastille d'état (indice en gris, alerte en ambre)
+    ├── Icone.java                icône de l'application dessinée en code
+    ├── DialogFin.java            écran de fin de partie (stats, Rejouer / Copier / Fermer)
+    ├── Historique.java           statistiques locales (fichier de propriétés)
     ├── Bouton.java               bouton plat dessiné à la main (rendu identique partout)
-    ├── DialogFin.java            écran de fin de partie (Rejouer / Copier / Fermer)
-    └── Palette.java              couleurs et contrastes du thème sombre
+    └── Palette.java              jetons de couleur et de contraste du thème sombre
 mots_fr_5_lettres_equilibres_1000.json   dictionnaire (987 mots de 5 lettres)
 build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
@@ -111,6 +127,13 @@ docs/preview.png                         capture d'écran
 
 ## Historique
 
+- **v1.2** — passage d'un exercice à un vrai jeu : clavier virtuel AZERTY qui affiche l'état des
+  lettres, lettres écrites directement dans la grille (plus de champ de saisie), révélation animée
+  case par case, messages d'alerte dans la pastille d'état, chronomètre et compteur d'essais,
+  statistiques locales et écran de fin de partie enrichi (répartition des victoires), thème sombre
+  refait sur des surfaces hiérarchisées, icône dessinée en code, et corrections issues des
+  relectures par d'autres modèles (minuteurs d'animation qui pouvaient perturber une nouvelle
+  partie, ressources libérées à la fermeture).
 - **v1.1** — lisibilité et fin de partie : les trois états passent en bleu / ambre / gris
   (teinte **et** luminosité différentes) avec un symbole par état, légende ajoutée au-dessus de
   la grille, boutons redessinés (le JButton système devenait blanc et illisible sous Windows),

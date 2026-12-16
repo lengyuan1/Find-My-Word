@@ -7,176 +7,208 @@ import modele.WordRepository;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
-import javax.swing.text.AbstractDocument;
-import javax.swing.text.AttributeSet;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.DocumentFilter;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.KeyboardFocusManager;
+import java.awt.Point;
+import java.awt.RenderingHints;
+import java.awt.Window;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Version fenêtrée du jeu : 6 essais, 5 lettres, cases colorées comme dans Wordle.
+ * Fenêtre principale du jeu.
  *
- * <p>Règles conservées de la version console : un mot de 5 lettres, et
- * interdiction de proposer deux fois la même lettre dans un même essai.</p>
+ * <p>Le joueur n'a pas de champ de saisie : les lettres apparaissent
+ * directement dans la ligne en cours, comme dans les jeux du genre. On peut
+ * taper au clavier physique ou cliquer sur le clavier virtuel AZERTY, qui
+ * reprend les couleurs des lettres déjà essayées.</p>
  *
- * <p>Les états sont distingués par la couleur <em>et</em> par un symbole
- * (crochet / triangle) pour rester lisibles même quand les couleurs se
- * ressemblent.</p>
+ * <p>Règles conservées de la version console : mot de 5 lettres, six essais,
+ * et pas deux fois la même lettre dans un même essai.</p>
  */
 public class FindMyWordFrame extends JFrame {
 
     private static final int ESSAIS_MAX = 6;
+    private static final int LONGUEUR = 5;
     private static final String FICHIER_MOTS = "mots_fr_5_lettres_equilibres_1000.json";
-    private static final int TAILLE_CASE = 64;
+    private static final int TAILLE_CASE = 60;
+    private static final int DUREE_ENTRE_CASES = 60;
+    private static final String INDICE = "Une seule fois chaque lettre par essai.";
 
-    private final Tuile[][] tuiles = new Tuile[ESSAIS_MAX][5];
-    private final JLabel statut = new JLabel(" ");
-    private final JLabel essaisRestants = new JLabel(" ");
-    private final JTextField champ = new JTextField();
-    private final Bouton valider = new Bouton("Valider", Palette.OK, Color.WHITE);
-    private final Bouton nouvelle = new Bouton("Nouvelle partie", Palette.BOUTON, Palette.TEXTE);
+    private final Tuile[][] tuiles = new Tuile[ESSAIS_MAX][LONGUEUR];
+    private final Clavier clavier = new Clavier();
+    private final Statut statut = new Statut();
+    private String messageNormal = INDICE;
+    private Timer statutTimer;
+    private int generationStatut;
+    private final JLabel chrono = new JLabel("0:00");
+    private final JLabel compteur = new JLabel("0 / " + ESSAIS_MAX);
+    private final Bouton nouvelle = new Bouton("Nouvelle partie", Bouton.Variante.SECONDAIRE);
+
+    private final StringBuilder saisie = new StringBuilder();
+    private final Map<Character, Tuile.Etat> etatsLettres = new HashMap<>();
+    private final List<String> historique = new ArrayList<>();
 
     private WordRepository depot;
     private Word motSecret;
+    private Historique stats = new Historique();
     private int essaisUtilises;
     private int ligneCourante;
     private long debutPartie;
     private boolean partieFinie;
-    private final List<String> historique = new ArrayList<>();
+    private boolean animation;
+    private Timer minuteur;
+    private Timer validationTimer;
+    private Timer finTimer;
+    private int generation;
     private java.awt.KeyEventDispatcher clavierGlobal;
 
     public FindMyWordFrame() {
         super("Find My Word");
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        JPanel racine = new JPanel(new BorderLayout(0, 14));
+        setIconImages(Icone.images());
+        stats = Historique.charger();
+
+        JPanel racine = new JPanel(new BorderLayout(0, 12));
         racine.setBackground(Palette.FOND);
-        racine.setBorder(BorderFactory.createEmptyBorder(18, 20, 18, 20));
+        racine.setBorder(BorderFactory.createEmptyBorder(16, 22, 16, 22));
         racine.add(entete(), BorderLayout.NORTH);
         racine.add(grille(), BorderLayout.CENTER);
         racine.add(bas(), BorderLayout.SOUTH);
         setContentPane(racine);
-        setMinimumSize(new Dimension(420, 680));
-        installerClavier();
-        nouvellePartie();
-        pack();
-        setLocationRelativeTo(null);
-    }
 
-    /**
-     * Permet de taper directement, même si le champ de saisie n'a pas le focus
-     * (par exemple après avoir cliqué sur « Nouvelle partie »).
-     */
-    private void installerClavier() {
-        clavierGlobal = e -> {
-            if (partieFinie || !champ.isEnabled() || champ.isFocusOwner()) {
-                return false;
-            }
-            if (e.getID() == java.awt.event.KeyEvent.KEY_PRESSED
-                    && e.getKeyCode() == java.awt.event.KeyEvent.VK_BACK_SPACE) {
-                String actuel = champ.getText();
-                if (actuel.isEmpty()) {
-                    return false;
-                }
-                champ.requestFocusInWindow();
-                champ.setText(actuel.substring(0, actuel.length() - 1));
-                return true;
-            }
-            if (e.getID() != java.awt.event.KeyEvent.KEY_TYPED) {
-                return false;
-            }
-            String propre = normaliser(String.valueOf(e.getKeyChar()));
-            if (propre.isEmpty()) {
-                return false;
-            }
-            champ.requestFocusInWindow();
-            champ.setText(champ.getText() + propre);
-            return true;
-        };
-        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
-                .addKeyEventDispatcher(clavierGlobal);
-        // Sans ce retrait, le dispatcher garde la fenêtre en vie et peut
-        // intercepter les frappes d'une autre fenêtre.
-        addWindowListener(new java.awt.event.WindowAdapter() {
+        clavier.setEcoute(new Clavier.Ecoute() {
             @Override
-            public void windowClosed(java.awt.event.WindowEvent e) {
-                java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager()
-                        .removeKeyEventDispatcher(clavierGlobal);
-                clavierGlobal = null;
+            public void surLettre(char c) {
+                ajouterLettre(c);
+            }
+
+            @Override
+            public void surEffacer() {
+                effacerLettre();
+            }
+
+            @Override
+            public void surEntree() {
+                validerEssai();
             }
         });
-        installerFocusAuClic(getContentPane());
+        installerClavier();
+
+        setPreferredSize(new Dimension(520, 858));
+        setMinimumSize(new Dimension(430, 720));
+        pack();
+        setLocationRelativeTo(null);
+        demarrerMinuteur();
+        nouvellePartie();
     }
 
-    /** Cliquer n'importe où (hors boutons/champ) rend la main au champ de saisie. */
-    private void installerFocusAuClic(java.awt.Container conteneur) {
-        for (java.awt.Component c : conteneur.getComponents()) {
-            if (c instanceof Bouton || c instanceof JTextField) {
-                continue;
-            }
-            c.addMouseListener(new java.awt.event.MouseAdapter() {
-                @Override
-                public void mousePressed(java.awt.event.MouseEvent e) {
-                    if (!partieFinie && champ.isEnabled()) {
-                        champ.requestFocusInWindow();
-                    }
-                }
-            });
-            if (c instanceof java.awt.Container) {
-                installerFocusAuClic((java.awt.Container) c);
-            }
-        }
-    }
+    // ------------------------------------------------------------------ entête
 
     private JPanel entete() {
         JPanel p = new JPanel();
         p.setOpaque(false);
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        JLabel titre = new JLabel("FIND MY WORD", SwingConstants.CENTER);
+
+        JPanel barre = new JPanel(new BorderLayout());
+        barre.setOpaque(false);
+        barre.setAlignmentX(Component.CENTER_ALIGNMENT);
+        barre.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+
+        JPanel titres = new JPanel();
+        titres.setOpaque(false);
+        titres.setLayout(new BoxLayout(titres, BoxLayout.Y_AXIS));
+        JLabel titre = new JLabel("FIND MY WORD");
         titre.setForeground(Palette.TEXTE);
-        titre.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 27));
-        titre.setAlignmentX(0.5f);
-        JLabel sous = new JLabel("Devine le mot de 5 lettres en 6 essais", SwingConstants.CENTER);
-        sous.setForeground(Palette.TEXTE_DOUX);
-        sous.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        sous.setAlignmentX(0.5f);
-        p.add(titre);
-        p.add(Box.createVerticalStrut(5));
-        p.add(sous);
-        p.add(Box.createVerticalStrut(14));
+        titre.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+        JLabel sous = new JLabel("5 lettres \u00B7 6 essais");
+        sous.setForeground(Palette.TEXTE_FAIBLE);
+        sous.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        titres.add(titre);
+        titres.add(Box.createVerticalStrut(2));
+        titres.add(sous);
+
+        JPanel pastilles = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        pastilles.setOpaque(false);
+        pastilles.add(pastille(chrono, "Temps"));
+        pastilles.add(pastille(compteur, "Essais"));
+
+        barre.add(titres, BorderLayout.WEST);
+        barre.add(pastilles, BorderLayout.EAST);
+
+        p.add(barre);
+        p.add(Box.createVerticalStrut(12));
         p.add(legende());
         return p;
     }
 
-    /** Légende des trois états : la couleur + le symbole, en petit. */
+    /** Petite étiquette arrondie « libellé + valeur ». */
+    private JPanel pastille(JLabel valeur, String libelle) {
+        valeur.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
+        valeur.setForeground(Palette.TEXTE);
+        valeur.setHorizontalAlignment(SwingConstants.RIGHT);
+        JLabel l = new JLabel(libelle);
+        l.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        l.setForeground(Palette.TEXTE_FAIBLE);
+
+        JPanel p = new JPanel(new BorderLayout(0, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Palette.SURFACE_1);
+                g2.fill(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, 12, 12));
+                g2.setColor(Palette.BORDURE);
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, 12, 12));
+                g2.dispose();
+            }
+        };
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        JPanel empile = new JPanel();
+        empile.setOpaque(false);
+        empile.setLayout(new BoxLayout(empile, BoxLayout.Y_AXIS));
+        l.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        valeur.setAlignmentX(Component.RIGHT_ALIGNMENT);
+        empile.add(valeur);
+        empile.add(l);
+        p.add(empile, BorderLayout.CENTER);
+        return p;
+    }
+
     private JPanel legende() {
-        JPanel ligne = new JPanel(new GridLayout(1, 3, 6, 0));
+        JPanel ligne = new JPanel(new GridLayout(1, 3, 8, 0));
         ligne.setOpaque(false);
-        ligne.setAlignmentX(0.5f);
-        ligne.add(entreeLegende("A", Tuile.Etat.OK, "bien placé"));
-        ligne.add(entreeLegende("B", Tuile.Etat.PRESENT, "mal placé"));
+        ligne.add(entreeLegende("A", Tuile.Etat.OK, "bien plac\u00E9"));
+        ligne.add(entreeLegende("B", Tuile.Etat.PRESENT, "mal plac\u00E9"));
         ligne.add(entreeLegende("C", Tuile.Etat.ABSENT, "absent"));
         JPanel conteneur = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
         conteneur.setOpaque(false);
-        conteneur.setAlignmentX(0.5f);
         conteneur.add(ligne);
         return conteneur;
     }
@@ -184,7 +216,7 @@ public class FindMyWordFrame extends JFrame {
     private JPanel entreeLegende(String lettre, Tuile.Etat etat, String texte) {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
         p.setOpaque(false);
-        Tuile t = new Tuile(26);
+        Tuile t = new Tuile(24);
         t.afficher(lettre, etat);
         JLabel l = new JLabel(texte);
         l.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
@@ -194,78 +226,132 @@ public class FindMyWordFrame extends JFrame {
         return p;
     }
 
+    // ------------------------------------------------------------------ grille
+
     private JPanel grille() {
-        JPanel centre = new JPanel(new BorderLayout());
-        centre.setOpaque(false);
-        JPanel p = new JPanel(new GridLayout(ESSAIS_MAX, 5, 8, 8));
-        p.setBackground(Palette.FOND);
+        JPanel p = new JPanel(new GridLayout(ESSAIS_MAX, LONGUEUR, 8, 8));
+        p.setOpaque(false);
         for (int l = 0; l < ESSAIS_MAX; l++) {
-            for (int c = 0; c < 5; c++) {
+            for (int c = 0; c < LONGUEUR; c++) {
                 Tuile t = new Tuile(TAILLE_CASE);
                 tuiles[l][c] = t;
                 p.add(t);
             }
         }
-        JPanel enveloppe = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        enveloppe.setBackground(Palette.FOND);
-        enveloppe.add(p);
-        centre.add(enveloppe, BorderLayout.CENTER);
+        int largeur = LONGUEUR * TAILLE_CASE + (LONGUEUR - 1) * 8;
+        int hauteur = ESSAIS_MAX * TAILLE_CASE + (ESSAIS_MAX - 1) * 8;
+        p.setPreferredSize(new Dimension(largeur, hauteur));
+        p.setMaximumSize(new Dimension(largeur, hauteur));
+
+        JPanel centre = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 4));
+        centre.setOpaque(false);
+        centre.add(p);
         return centre;
     }
+
+    // ------------------------------------------------------------------- bas
 
     private JPanel bas() {
         JPanel p = new JPanel();
         p.setOpaque(false);
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
 
-        essaisRestants.setForeground(Palette.TEXTE);
-        essaisRestants.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
-        essaisRestants.setAlignmentX(0.5f);
+        statut.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        statut.setForeground(Palette.TEXTE_DOUX);
-        statut.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
-        statut.setAlignmentX(0.5f);
-        statut.setHorizontalAlignment(SwingConstants.CENTER);
+        clavier.setAlignmentX(Component.CENTER_ALIGNMENT);
+        clavier.setPreferredSize(new Dimension(470, 168));
+        clavier.setMaximumSize(new Dimension(Integer.MAX_VALUE, 176));
 
-        JPanel infos = new JPanel();
-        infos.setOpaque(false);
-        infos.setLayout(new BoxLayout(infos, BoxLayout.Y_AXIS));
-        essaisRestants.setAlignmentX(0.5f);
-        statut.setAlignmentX(0.5f);
-        infos.add(essaisRestants);
-        infos.add(Box.createVerticalStrut(4));
-        infos.add(statut);
-        p.add(infos);
-        p.add(Box.createVerticalStrut(12));
+        JPanel pied = new JPanel(new BorderLayout());
+        pied.setOpaque(false);
+        pied.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        nouvelle.addActionListener(e -> nouvellePartie());
+        JLabel aide = new JLabel("Entr\u00E9e : valider \u00B7 Retour arri\u00E8re : effacer");
+        aide.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        aide.setForeground(Palette.TEXTE_FAIBLE);
+        pied.add(nouvelle, BorderLayout.WEST);
+        pied.add(aide, BorderLayout.EAST);
 
-        ((AbstractDocument) champ.getDocument()).setDocumentFilter(new FiltreLettres());
-        champ.setHorizontalAlignment(SwingConstants.CENTER);
-        champ.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 24));
-        champ.setBackground(Palette.CARTE);
-        champ.setForeground(Palette.TEXTE);
-        champ.setCaretColor(Palette.TEXTE);
-        champ.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Palette.BORD_VIDE, 2),
-                BorderFactory.createEmptyBorder(9, 8, 9, 8)));
-        champ.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
-        champ.addActionListener(e -> validerEssai());
-        p.add(champ);
-        p.add(Box.createVerticalStrut(10));
-
-        JPanel boutons = new JPanel(new GridLayout(1, 2, 10, 0));
-        boutons.setOpaque(false);
-        valider.setFocusable(false);
-        nouvelle.setFocusable(false);
-        valider.addActionListener(e -> validerEssai());
-        nouvelle.addActionListener(e -> {
-            nouvellePartie();
-            champ.requestFocusInWindow();
-        });
-        boutons.add(valider);
-        boutons.add(nouvelle);
-        boutons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-        p.add(boutons);
+        p.add(statut);
+        p.add(Box.createVerticalStrut(6));
+        p.add(clavier);
+        p.add(pied);
         return p;
+    }
+
+    // ---------------------------------------------------------------- clavier
+
+    /**
+     * Interception des frappes au niveau de la fenêtre : on peut jouer sans
+     * jamais cliquer. Le gestionnaire est retiré à la fermeture, sinon il
+     * retiendrait la fenêtre en mémoire et capterait les frappes des autres
+     * applications.
+     */
+    private void installerClavier() {
+        clavierGlobal = e -> {
+            if (partieFinie || animation || motSecret == null) {
+                return false;
+            }
+            Window fenetre = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+            if (fenetre != this) {
+                return false;
+            }
+            if (e.getID() == KeyEvent.KEY_PRESSED) {
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    validerEssai();
+                    return true;
+                }
+                if (e.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
+                    effacerLettre();
+                    return true;
+                }
+                return false;
+            }
+            if (e.getID() != KeyEvent.KEY_TYPED) {
+                return false;
+            }
+            String propre = normaliser(String.valueOf(e.getKeyChar()));
+            if (propre.isEmpty()) {
+                return false;
+            }
+            ajouterLettre(propre.charAt(0));
+            return true;
+        };
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(clavierGlobal);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                        .removeKeyEventDispatcher(clavierGlobal);
+                clavierGlobal = null;
+                if (minuteur != null) {
+                    minuteur.stop();
+                    minuteur = null;
+                }
+                if (validationTimer != null) {
+                    validationTimer.stop();
+                    validationTimer = null;
+                }
+                if (finTimer != null) {
+                    finTimer.stop();
+                    finTimer = null;
+                }
+                if (statutTimer != null) { statutTimer.stop(); statutTimer = null; }
+            }
+        });
+    }
+
+    // ------------------------------------------------------------- déroulement
+
+    private void demarrerMinuteur() {
+        minuteur = new Timer(500, e -> {
+            if (partieFinie || debutPartie == 0) {
+                return;
+            }
+            long s = Math.max(0, (System.currentTimeMillis() - debutPartie) / 1000);
+            chrono.setText(String.format("%d:%02d", s / 60, s % 60));
+        });
+        minuteur.start();
     }
 
     private void nouvellePartie() {
@@ -275,110 +361,205 @@ public class FindMyWordFrame extends JFrame {
             }
             motSecret = depot.getWord();
         } catch (RuntimeException e) {
-            // Sans dictionnaire il n'y a pas de partie possible : on bloque la
-            // saisie au lieu de laisser un motSecret null provoquer un plantage.
+            // Sans dictionnaire, aucune partie n'est possible : on bloque le
+            // jeu proprement au lieu de laisser un mot secret nul planter la saisie.
             partieFinie = true;
             motSecret = null;
-            champ.setEnabled(false);
-            valider.setEnabled(false);
-            essaisRestants.setText("Dictionnaire indisponible");
-            setStatut("Impossible de charger le dictionnaire.");
+            nouvelle.setEnabled(false);
+            statutNormal("Dictionnaire indisponible");
             JOptionPane.showMessageDialog(this,
                     "Impossible de charger le dictionnaire :\n" + e.getMessage(),
                     "Erreur", JOptionPane.ERROR_MESSAGE);
             return;
         }
+        saisie.setLength(0);
         essaisUtilises = 0;
         ligneCourante = 0;
         partieFinie = false;
+        animation = false;
+        // Toute animation en cours appartient à la partie précédente.
+        generation++;
+        if (validationTimer != null) {
+            validationTimer.stop();
+            validationTimer = null;
+        }
+        if (finTimer != null) {
+            finTimer.stop();
+            finTimer = null;
+        }
         historique.clear();
+        etatsLettres.clear();
+        clavier.reinitialiser();
         debutPartie = System.currentTimeMillis();
-        champ.setText("");
-        champ.setEnabled(true);
-        valider.setEnabled(true);
+        chrono.setText("0:00");
+        compteur.setText("0 / " + ESSAIS_MAX);
         for (Tuile[] ligne : tuiles) {
             for (Tuile t : ligne) {
                 t.vider();
             }
         }
-        essaisRestants.setText("Essais restants : " + ESSAIS_MAX);
-        setStatut("Chaque lettre ne peut apparaître qu'une seule fois par essai.");
-        SwingUtilities.invokeLater(champ::requestFocusInWindow);
+        statutNormal(INDICE);
+        majLigneActive();
+        nouvelle.setEnabled(true);
+        if (!isVisible()) {
+            setVisible(true);
+        }
+        toFront();
+        requestFocus();
+    }
+
+    private void ajouterLettre(char c) {
+        if (partieFinie || animation || motSecret == null) {
+            return;
+        }
+        char lettre = Character.toUpperCase(c);
+        if (lettre < 'A' || lettre > 'Z') {
+            return;
+        }
+        if (saisie.length() >= LONGUEUR) {
+            return;
+        }
+        if (saisie.indexOf(String.valueOf(lettre)) >= 0) {
+            statutAlerte("Lettre d\u00E9j\u00E0 utilis\u00E9e dans cet essai");
+            return;
+        }
+        saisie.append(lettre);
+        tuiles[ligneCourante][saisie.length() - 1].afficher(String.valueOf(lettre), Tuile.Etat.SAISIE);
+    }
+
+    private void effacerLettre() {
+        if (partieFinie || animation || saisie.length() == 0) {
+            return;
+        }
+        saisie.setLength(saisie.length() - 1);
+        tuiles[ligneCourante][saisie.length()].vider();
     }
 
     private void validerEssai() {
-        if (partieFinie || motSecret == null) {
+        if (partieFinie || animation || motSecret == null) {
             return;
         }
-        String saisie = normaliser(champ.getText());
-        if (saisie.length() != 5) {
-            setStatut("Il faut exactement 5 lettres (" + saisie.length() + " pour l'instant).");
+        if (saisie.length() < LONGUEUR) {
+            statutAlerte("Il faut " + LONGUEUR + " lettres");
+            secouerLigneCourante();
             return;
         }
-        if (aLettresEnDouble(saisie)) {
-            setStatut("Lettre en double refusée : chaque lettre doit être unique dans un essai.");
-            return;
-        }
-        Word proposition = new Word(saisie);
-        String[] resultat = proposition.compareWith(motSecret);
+        String proposition = saisie.toString();
+        Word mot = new Word(proposition);
+        String[] resultat = mot.compareWith(motSecret);
+
+        animation = true;
         StringBuilder resumeLigne = new StringBuilder();
-        for (int c = 0; c < 5; c++) {
-            Tuile t = tuiles[ligneCourante][c];
+        for (int c = 0; c < LONGUEUR; c++) {
             String etat = resultat[c] == null ? "ABSENT" : resultat[c];
-            t.afficher(String.valueOf(saisie.charAt(c)), versEtat(etat));
+            tuiles[ligneCourante][c].reveler(String.valueOf(proposition.charAt(c)),
+                    versEtat(etat), c * DUREE_ENTRE_CASES);
             resumeLigne.append(switch (etat) {
-                case "OK" -> "\uD83D\uDFE6";      // bleu
-                case "PRESENT" -> "\uD83D\uDFE7"; // orange
-                default -> "\u2B1C";              // blanc
+                case "OK" -> "\uD83D\uDFE6";
+                case "PRESENT" -> "\uD83D\uDFE7";
+                default -> "\u2B1C";
             });
         }
         historique.add(resumeLigne.toString());
         essaisUtilises++;
-        ligneCourante++;
-        champ.setText("");
+        final String motJoue = proposition;
+        final int ligneJouee = ligneCourante;
+        saisie.setLength(0);
 
-        if (saisie.equals(motSecret.getValue())) {
-            partieFinie = true;
-            terminer(true);
-        } else if (essaisUtilises >= ESSAIS_MAX) {
-            partieFinie = true;
-            terminer(false);
-        } else {
-            essaisRestants.setText("Essais restants : " + (ESSAIS_MAX - essaisUtilises));
-            setStatut("À toi de jouer.");
+        final int generationCourante = generation;
+        Timer apres = new Timer(DUREE_ENTRE_CASES * LONGUEUR + 400, e -> {
+            // Une nouvelle partie a pu démarrer pendant l'animation : l'ancien
+            // minuteur ne doit surtout pas toucher à l'état du nouveau jeu.
+            if (generationCourante != generation) {
+                return;
+            }
+            animation = false;
+            ligneCourante++;
+            compteur.setText(essaisUtilises + " / " + ESSAIS_MAX);
+            majLigneActive();
+            mettreAJourLettres(ligneJouee);
+            if (motJoue.equals(motSecret.getValue())) {
+                terminer(true);
+            } else if (essaisUtilises >= ESSAIS_MAX) {
+                terminer(false);
+            } else {
+                statutNormal(ESSAIS_MAX - essaisUtilises > 1
+                        ? "Encore " + (ESSAIS_MAX - essaisUtilises) + " essais"
+                        : "Dernier essai !");
+            }
+        });
+        apres.setRepeats(false);
+        validationTimer = apres;
+        apres.start();
+    }
+
+    /** Met en avant la ligne où le joueur écrit, pour guider le regard. */
+    private void majLigneActive() {
+        for (int l = 0; l < ESSAIS_MAX; l++) {
+            boolean active = l == ligneCourante && !partieFinie;
+            for (int c = 0; c < LONGUEUR; c++) {
+                tuiles[l][c].setActif(active);
+            }
         }
     }
 
-    private Tuile.Etat versEtat(String etat) {
+    private void mettreAJourLettres(int ligne) {
+        for (int c = 0; c < LONGUEUR; c++) {
+            Tuile t = tuiles[ligne][c];
+            char l = t.lettre().isEmpty() ? ' ' : t.lettre().charAt(0);
+            if (l == ' ') {
+                continue;
+            }
+            Tuile.Etat ancien = etatsLettres.get(l);
+            Tuile.Etat nouveau = t.etat();
+            if (ancien == null || priorite(nouveau) > priorite(ancien)) {
+                etatsLettres.put(l, nouveau);
+            }
+        }
+        clavier.appliquerEtats(etatsLettres);
+    }
+
+    private static int priorite(Tuile.Etat etat) {
         return switch (etat) {
-            case "OK" -> Tuile.Etat.OK;
-            case "PRESENT" -> Tuile.Etat.PRESENT;
-            default -> Tuile.Etat.ABSENT;
+            case OK -> 3;
+            case PRESENT -> 2;
+            case ABSENT -> 1;
+            default -> 0;
         };
     }
 
-    private void terminer(boolean gagne) {
-        champ.setEnabled(false);
-        valider.setEnabled(false);
-        long secondes = Math.max(0, (System.currentTimeMillis() - debutPartie) / 1000);
-        if (gagne) {
-            essaisRestants.setText("Gagné en " + essaisUtilises + " essai(s)");
-            setStatut("Le mot était bien " + motSecret.getValue() + ".");
-        } else {
-            essaisRestants.setText("Perdu");
-            setStatut("Le mot secret était " + motSecret.getValue() + ".");
+    private void secouerLigneCourante() {
+        for (int c = 0; c < LONGUEUR; c++) {
+            tuiles[ligneCourante][c].secouer();
         }
+    }
+
+    private void terminer(boolean gagne) {
+        partieFinie = true;
+        long secondes = Math.max(0, (System.currentTimeMillis() - debutPartie) / 1000);
+        chrono.setText(String.format("%d:%02d", secondes / 60, secondes % 60));
+        if (gagne) {
+            statutNormal("Trouv\u00E9 en " + essaisUtilises + " essai" + (essaisUtilises > 1 ? "s" : ""));
+        } else {
+            statutNormal("Le mot secret \u00E9tait " + motSecret.getValue());
+        }
+        stats.enregistrerPartie(gagne, essaisUtilises);
+        majLigneActive();
         String resume = resumeEmoji(gagne);
-        // On laisse d'abord la dernière ligne se colorer, puis on ouvre le bilan.
-        Timer t = new Timer(420, e -> {
-            boolean rejouer = DialogFin.afficher(this, gagne, motSecret.getValue(),
-                    essaisUtilises, ESSAIS_MAX, secondes, resume);
+
+        final int generationCourante = generation;
+        Timer t = new Timer(700, e -> {
+            if (generationCourante != generation || !isDisplayable()) {
+                return;
+            }
+            boolean rejouer = DialogFin.afficher(FindMyWordFrame.this, gagne, motSecret.getValue(),
+                    essaisUtilises, ESSAIS_MAX, secondes, resume, stats);
             if (rejouer) {
                 nouvellePartie();
-                champ.requestFocusInWindow();
             }
         });
         t.setRepeats(false);
+        finTimer = t;
         t.start();
     }
 
@@ -391,10 +572,54 @@ public class FindMyWordFrame extends JFrame {
         return sb.toString();
     }
 
-    /** Affiche un message qui revient a la ligne au lieu d'etre coupe. */
-    private void setStatut(String texte) {
-        String sur = texte.replace("&", "&amp;").replace("<", "&lt;");
-        statut.setText("<html><div style='text-align:center; width:360px'>" + sur + "</div></html>");
+    /**
+     * Message d'information durable : il remplace l'indice et reste affiché
+     * jusqu'au prochain événement (essais restants, mot trouvé, etc.).
+     */
+    private void statutNormal(String texte) {
+        arreterStatut();
+        messageNormal = texte;
+        statut.setTexte(texte);
+        statut.setAlerte(false);
+    }
+
+    /**
+     * Message d'alerte : la pastille passe à l'ambre, puis revient d'elle-même
+     * au dernier message d'information (essais restants, indice…). Le compteur
+     * de génération évite qu'un ancien minuteur efface un message plus récent.
+     */
+    private void statutAlerte(String texte) {
+        arreterStatut();
+        statut.setTexte(texte);
+        statut.setAlerte(true);
+
+        final int generationCourante = ++generationStatut;
+        Timer t = new Timer(1800, e -> {
+            if (generationCourante != generationStatut) {
+                return;
+            }
+            arreterStatut();
+            statutNormal(messageNormal);
+        });
+        t.setRepeats(false);
+        statutTimer = t;
+        t.start();
+    }
+
+    private void arreterStatut() {
+        generationStatut++;
+        if (statutTimer != null) {
+            statutTimer.stop();
+            statutTimer = null;
+        }
+    }
+
+    private Tuile.Etat versEtat(String etat) {
+        return switch (etat) {
+            case "OK" -> Tuile.Etat.OK;
+            case "PRESENT" -> Tuile.Etat.PRESENT;
+            default -> Tuile.Etat.ABSENT;
+        };
     }
 
     /** Retire les accents et ne garde que A-Z, en majuscules. */
@@ -422,36 +647,6 @@ public class FindMyWordFrame extends JFrame {
             }
         }
         return false;
-    }
-
-    /** N'accepte que des lettres dans le champ de saisie. */
-    private static final class FiltreLettres extends DocumentFilter {
-        @Override
-        public void insertString(FilterBypass fb, int offset, String texte, AttributeSet attrs)
-                throws BadLocationException {
-            remplacer(fb, offset, 0, texte);
-        }
-
-        @Override
-        public void replace(FilterBypass fb, int offset, int longueur, String texte, AttributeSet attrs)
-                throws BadLocationException {
-            remplacer(fb, offset, longueur, texte);
-        }
-
-        private void remplacer(FilterBypass fb, int offset, int longueur, String texte)
-                throws BadLocationException {
-            String propre = normaliser(texte);
-            // Une suppression (texte vide) doit toujours passer,
-            // sinon le champ ne peut plus etre efface apres un essai.
-            if (texte != null && !texte.isEmpty() && propre.isEmpty()) {
-                return;
-            }
-            int apres = fb.getDocument().getLength() - longueur + propre.length();
-            if (apres > 5) {
-                return;
-            }
-            fb.replace(offset, longueur, propre, null);
-        }
     }
 
     /** Petit lanceur autonome : {@code java -cp ... ui.FindMyWordFrame}. */

@@ -14,23 +14,24 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
 
 /**
- * Bouton plat dessiné à la main : même rendu quelle que soit l'apparence
- * (Look &amp; Feel) du système, contrairement à un JButton classique qui devient
- * blanc et illisible sous Windows.
+ * Bouton plat dessiné à la main : même rendu quelle que soit l'apparence du
+ * système (un JButton classique devient blanc et illisible sous Windows), avec
+ * trois variantes — principale, secondaire, discrète — et des états survol /
+ * appui / désactivé cohérents avec le reste de l'interface.
  */
 final class Bouton extends JButton {
 
-    private final Color fond;
-    private final Color couleurTexte;
+    enum Variante { PRINCIPAL, SECONDAIRE, DISCRET }
+
+    private final Variante variante;
     private boolean survol;
     private boolean appuie;
 
-    Bouton(String libelle, Color fond, Color couleurTexte) {
+    Bouton(String libelle, Variante variante) {
         super(libelle);
-        this.fond = fond;
-        this.couleurTexte = couleurTexte;
-        setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
-        setForeground(couleurTexte);
+        this.variante = variante;
+        setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        setForeground(Palette.TEXTE);
         setContentAreaFilled(false);
         setFocusPainted(false);
         setBorderPainted(false);
@@ -66,46 +67,72 @@ final class Bouton extends JButton {
         });
     }
 
+    private Color fond() {
+        if (!isEnabled()) {
+            return Palette.SURFACE_2;
+        }
+        Color base = switch (variante) {
+            case PRINCIPAL -> Palette.ACCENT;
+            case SECONDAIRE -> Palette.SURFACE_3;
+            case DISCRET -> new Color(0, 0, 0, 0);
+        };
+        if (appuie) {
+            return melanger(base, Color.BLACK, 0.18f);
+        }
+        if (survol) {
+            return melanger(base, Color.WHITE, variante == Variante.DISCRET ? 0.10f : 0.14f);
+        }
+        return base;
+    }
+
+    private Color bord() {
+        if (!isEnabled()) {
+            return Palette.BORDURE;
+        }
+        return switch (variante) {
+            case PRINCIPAL -> new Color(255, 255, 255, 60);
+            case SECONDAIRE -> survol ? Palette.BORDURE_FORTE : Palette.BORDURE;
+            case DISCRET -> new Color(0, 0, 0, 0);
+        };
+    }
+
+    private Color texte() {
+        if (!isEnabled()) {
+            return Palette.TEXTE_FAIBLE;
+        }
+        return switch (variante) {
+            case PRINCIPAL -> Color.WHITE;
+            case SECONDAIRE -> Palette.TEXTE;
+            case DISCRET -> survol ? Palette.TEXTE : Palette.TEXTE_DOUX;
+        };
+    }
+
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        Color f;
-        if (!isEnabled()) {
-            f = assombrir(fond, 0.45f);
-        } else if (appuie) {
-            f = assombrir(fond, 0.15f);
-        } else if (survol) {
-            f = eclaircir(fond, 0.16f);
-        } else {
-            f = fond;
-        }
-
         RoundRectangle2D forme = new RoundRectangle2D.Float(
-                0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, 12, 12);
-        g2.setColor(f);
+                0.75f, 0.75f, getWidth() - 1.5f, getHeight() - 1.5f, 14, 14);
+        g2.setColor(fond());
         g2.fill(forme);
-        g2.setColor(new Color(255, 255, 255, 55));
-        g2.setStroke(new BasicStroke(1f));
-        g2.draw(forme);
+        Color b = bord();
+        if (b.getAlpha() > 0) {
+            g2.setColor(b);
+            g2.setStroke(new BasicStroke(1.2f));
+            g2.draw(forme);
+        }
         g2.dispose();
 
-        setForeground(isEnabled() ? couleurTexte : new Color(0xC8, 0xC8, 0xC8));
+        setForeground(texte());
         super.paintComponent(g);
     }
 
-    private static Color eclaircir(Color c, float facteur) {
-        int r = Math.min(255, (int) (c.getRed() + 255 * facteur));
-        int v = Math.min(255, (int) (c.getGreen() + 255 * facteur));
-        int b = Math.min(255, (int) (c.getBlue() + 255 * facteur));
-        return new Color(r, v, b);
-    }
-
-    private static Color assombrir(Color c, float facteur) {
-        return new Color(
-                (int) (c.getRed() * (1 - facteur)),
-                (int) (c.getGreen() * (1 - facteur)),
-                (int) (c.getBlue() * (1 - facteur)));
+    private static Color melanger(Color base, Color autre, float part) {
+        int r = (int) (base.getRed() * (1 - part) + autre.getRed() * part);
+        int v = (int) (base.getGreen() * (1 - part) + autre.getGreen() * part);
+        int b = (int) (base.getBlue() * (1 - part) + autre.getBlue() * part);
+        int a = base.getAlpha();
+        return new Color(Math.min(255, r), Math.min(255, v), Math.min(255, b), a);
     }
 }
