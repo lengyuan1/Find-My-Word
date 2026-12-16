@@ -7,6 +7,31 @@ Swing et une version console. Aucune bibliothèque externe : le jeu tient dans u
 
 ![Écran de fin de partie](docs/apercu-fin.png)
 
+## Version Android (APK)
+
+Le même jeu en application native pour téléphone : un seul APK de **70 Ko**, sans aucune
+dépendance, qui s'installe et se lance sans Java.
+
+| Partie en cours | Fin de partie |
+| --- | --- |
+| ![Partie en cours sur Android](docs/apercu-android-jeu.png) | ![Fin de partie sur Android](docs/apercu-android-fin.png) |
+
+1. Sur le téléphone, ouvrez la page [**Releases**](https://github.com/lengyuan1/Find-My-Word/releases/latest)
+   et téléchargez **`FindMyWord-Android.apk`**.
+2. Ouvrez le fichier téléchargé. Android demande d'autoriser l'installation « depuis cette source » :
+   acceptez, puis « Installer ». (C'est normal pour une application distribuée hors Play Store.)
+3. L'icône **Find My Word** apparaît dans le tiroir d'applications.
+
+**Cinq langues, cinq claviers.** Les pastilles en haut de l'écran changent de langue à tout moment :
+anglais (QWERTY), français (AZERTY), espagnol, allemand (QWERTZ) et italien. Le clavier et **tous**
+les textes suivent, et les statistiques sont comptées séparément par langue. L'anglais est la
+langue par défaut.
+
+![Interface française, clavier AZERTY](docs/apercu-android-fr.png)
+
+Android 7.0 (API 24) et plus récent, écran en portrait. Aucune permission demandée, aucune donnée
+envoyée sur le réseau : les statistiques restent dans l'application.
+
 ## Télécharger et jouer (Windows / macOS / Linux)
 
 1. Téléchargez `find-my-word.jar` (ou l'archive `FindMyWord-Windows.zip`) depuis la page
@@ -126,10 +151,32 @@ build.sh                                 compilation + fabrication du JAR
 FindMyWord.bat                           lanceur Windows
 docs/apercu-jeu.png                     capture d'écran (partie en cours)
 docs/apercu-fin.png                     capture d'écran (fin de partie)
+android/                                version Android (projet complet, voir android/README.md)
 ```
+
+## Version Android : compiler l'APK
+
+Le dossier `android/` contient le projet complet, compilé avec les seuls outils du SDK
+(**aapt2**, **javac**, **d8**, **apksigner**) — pas de Gradle, pas d'AndroidX :
+
+```powershell
+cd android
+powershell -ExecutionPolicy Bypass -File .\build-apk.ps1
+```
+
+Le script compile, signe et produit `android\dist\FindMyWord-Android.apk`. Il régénère une clé
+d'auto-signature (`findmyword.jks`) si elle n'existe pas. Le code est organisé en six classes :
+`Partie` (règles pures), `Banque` (mots par langue, lus depuis les assets), `Langue` (textes et
+claviers des cinq langues), `Stats` (statistiques par langue), `VueJeu` (tout le dessin et les
+zones tactiles au `Canvas`) et `MainActivity`.
 
 ## Historique
 
+- **v2.0** — version Android : jeu complet en application native pour téléphone (portrait, dessin
+  au `Canvas`, aucune dépendance), cinq langues avec leur propre clavier (QWERTY, AZERTY, QWERTZ)
+  et statistiques par langue, icône adaptative, APK signé de 70 Ko distribué dans les Releases.
+  Côté version bureau, rien ne change : les deux versions partagent les mêmes règles, la même
+  palette et les mêmes principes d'affichage (couleur + symbole).
 - **v1.3** — finitions issues d'une seconde relecture croisée (deux modèles) : voile sombre derrière
   la carte de fin (la dernière ligne de cases ne dépasse plus), petite salve de sauts sur la ligne
   gagnante, pastille d'état à largeur fixe (le regard ne saute plus d'un message à l'autre) avec
